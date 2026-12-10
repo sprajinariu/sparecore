@@ -1,0 +1,14 @@
+{"signal": [
+  {"name": "clk",    "wave": "p......."},
+  ["request",
+    {"name": "req",    "wave": "01..0..."},
+    {"name": "addr",   "wave": "x=..x...", "data": ["A (held)"]},
+    {"name": "gnt",    "wave": "0..10..."}
+  ],
+  ["response",
+    {"name": "rvalid", "wave": "0....10."},
+    {"name": "rdata",  "wave": "x....=x.", "data": ["mem[A]"]}
+  ]
+],
+ "head": {"text": "Busy memory: request held until granted, answer arrives later still"},
+ "config": {"hscale": 2}}

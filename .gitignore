@@ -1,0 +1,8 @@
+build/
+tools/install/
+.venv/
+node_modules/
+*.vcd
+*.fst
+__pycache__/
+.superpowers/

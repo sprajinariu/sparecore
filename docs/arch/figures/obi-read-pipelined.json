@@ -1,0 +1,14 @@
+{"signal": [
+  {"name": "clk",    "wave": "p......"},
+  ["request",
+    {"name": "req",    "wave": "01..0.."},
+    {"name": "addr",   "wave": "x===x..", "data": ["A", "B", "C"]},
+    {"name": "gnt",    "wave": "01..0.."}
+  ],
+  ["response",
+    {"name": "rvalid", "wave": "0.1..0."},
+    {"name": "rdata",  "wave": "x.===x.", "data": ["mem[A]", "mem[B]", "mem[C]"]}
+  ]
+],
+ "head": {"text": "Pipelined reads: next address goes out while earlier data is in flight"},
+ "config": {"hscale": 2}}

@@ -1,0 +1,14 @@
+{"signal": [
+  {"name": "clk",    "wave": "p....."},
+  ["request",
+    {"name": "req",    "wave": "010..."},
+    {"name": "addr",   "wave": "x=x...", "data": ["A"]},
+    {"name": "gnt",    "wave": "010..."}
+  ],
+  ["response",
+    {"name": "rvalid", "wave": "0.10.."},
+    {"name": "rdata",  "wave": "x.=x..", "data": ["mem[A]"]}
+  ]
+],
+ "head": {"text": "Fastest read: granted at once, answered one cycle later"},
+ "config": {"hscale": 2}}
