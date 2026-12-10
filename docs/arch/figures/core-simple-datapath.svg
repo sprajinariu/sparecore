@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1110" height="350" viewBox="0 0 1110 350" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Datapath of sparecore_core_simple (docs/arch/core-simple.md section 4).
+       Hand-placed: one column per step of an instruction; the main path
+       (instruction register, decoder, ALU, load/store, write-back) on one row;
+       right-angled wires; a dot where a wire splits, no dot where wires only cross. -->
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+  </defs>
+  <rect width="1110" height="350" fill="#ffffff"/>
+
+  <!-- step columns -->
+  <rect x="5" y="24" width="340" height="320" fill="#f3f4f6"/>
+  <rect x="535" y="24" width="190" height="320" fill="#f3f4f6"/>
+  <rect x="915" y="24" width="190" height="320" fill="#f3f4f6"/>
+  <g font-weight="bold" fill="#555" text-anchor="middle">
+    <text x="175" y="17">Fetch</text>
+    <text x="440" y="17">Decode, register read</text>
+    <text x="630" y="17">Execute</text>
+    <text x="820" y="17">Memory</text>
+    <text x="1010" y="17">Write-back, next PC</text>
+  </g>
+
+  <!-- wires -->
+  <g fill="none" stroke="#333" stroke-width="1.5">
+    <!-- fetch -->
+    <polyline points="160,92 210,92" marker-end="url(#arr)"/>
+    <polyline points="270,114 270,170" marker-end="url(#arr)"/>
+    <polyline points="140,70 140,52 154,52" marker-end="url(#arr)"/>
+    <!-- main path -->
+    <polyline points="330,192 380,192" marker-end="url(#arr)"/>
+    <polyline points="500,200 570,200" marker-end="url(#arr)"/>
+    <polyline points="690,192 760,192" marker-end="url(#arr)"/>
+    <polyline points="880,192 950,192" marker-end="url(#arr)"/>
+    <!-- register file -->
+    <polyline points="440,170 440,114" marker-end="url(#arr)"/>
+    <polyline points="500,100 570,100" marker-end="url(#arr)"/>
+    <polyline points="545,100 545,182 570,182" marker-end="url(#arr)"/>
+    <polyline points="480,114 480,140 800,140 800,170" marker-end="url(#arr)"/>
+    <!-- PC into the ALU -->
+    <polyline points="100,114 100,240 610,240 610,214" marker-end="url(#arr)"/>
+    <!-- memory -->
+    <polyline points="820,214 820,270" marker-start="url(#arr)" marker-end="url(#arr)"/>
+    <!-- to write-back and next PC -->
+    <polyline points="650,214 650,250 930,250 930,206 950,206" marker-end="url(#arr)"/>
+    <polyline points="650,170 650,155 925,155 925,108 950,108" marker-end="url(#arr)"/>
+    <polyline points="690,92 950,92" marker-end="url(#arr)"/>
+    <polyline points="176,52 990,52 990,70" marker-end="url(#arr)"/>
+    <polyline points="940,52 940,178 950,178" marker-end="url(#arr)"/>
+    <!-- feedback -->
+    <polyline points="1010,70 1010,30 100,30 100,70" marker-end="url(#arr)"/>
+    <polyline points="1010,214 1010,335 360,335 360,85 380,85" marker-end="url(#arr)"/>
+  </g>
+  <g fill="#333">
+    <circle cx="545" cy="100" r="3.5"/>
+    <circle cx="940" cy="52" r="3.5"/>
+  </g>
+
+  <!-- wire labels -->
+  <g font-size="11" fill="#333">
+    <text x="166" y="87">PC</text>
+    <text x="276" y="146">instruction</text>
+    <text x="446" y="161">register numbers</text>
+    <text x="503" y="95">rs1, rs2</text>
+    <text x="503" y="214">immediate</text>
+    <text x="690" y="135">store data</text>
+    <text x="380" y="235">PC</text>
+    <text x="697" y="187">address</text>
+    <text x="887" y="187">load data</text>
+    <text x="700" y="264">result</text>
+    <text x="700" y="167">target</text>
+    <text x="760" y="87">taken</text>
+    <text x="600" y="47">PC + 4</text>
+    <text x="300" y="44">next PC</text>
+    <text x="640" y="330">rd value</text>
+  </g>
+
+  <!-- blocks -->
+  <g fill="#eef0ff" stroke="#6b5fbf" stroke-width="1.2">
+    <rect x="40" y="70" width="120" height="44" rx="3"/>
+    <rect x="210" y="70" width="120" height="44" rx="3"/>
+    <rect x="210" y="170" width="120" height="44" rx="3"/>
+    <rect x="380" y="70" width="120" height="44" rx="3"/>
+    <rect x="380" y="170" width="120" height="44" rx="3"/>
+    <rect x="570" y="70" width="120" height="44" rx="3"/>
+    <rect x="570" y="170" width="120" height="44" rx="3"/>
+    <rect x="760" y="170" width="120" height="44" rx="3"/>
+    <rect x="760" y="270" width="120" height="44" rx="3"/>
+    <rect x="950" y="70" width="120" height="44" rx="3"/>
+    <rect x="950" y="170" width="120" height="44" rx="3"/>
+    <circle cx="165" cy="52" r="11"/>
+  </g>
+  <g fill="#111" text-anchor="middle">
+    <text x="165" y="56" font-size="11">+4</text>
+    <text x="100" y="97">PC</text>
+    <text x="270" y="89">instr_obi</text><text x="270" y="105" font-size="11">OBI manager</text>
+    <text x="270" y="189">instruction</text><text x="270" y="205">register</text>
+    <text x="440" y="89">register file</text><text x="440" y="105" font-size="11">32 x 32 bit</text>
+    <text x="440" y="197">decoder</text>
+    <text x="630" y="89">branch</text><text x="630" y="105">comparator</text>
+    <text x="630" y="197">ALU</text>
+    <text x="820" y="189">load/store</text><text x="820" y="205">alignment</text>
+    <text x="820" y="289">data_obi</text><text x="820" y="305" font-size="11">OBI manager</text>
+    <text x="1010" y="89">next-PC</text><text x="1010" y="105">select</text>
+    <text x="1010" y="189">write-back</text><text x="1010" y="205">select</text>
+  </g>
+</svg>

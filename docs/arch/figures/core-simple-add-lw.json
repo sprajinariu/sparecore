@@ -1,0 +1,21 @@
+{"signal": [
+  {"name": "clk",   "wave": "p........"},
+  {"name": "state", "wave": "=========", "data": ["FETCH", "FETCH_WAIT", "EXEC", "FETCH", "FETCH_WAIT", "EXEC", "MEM", "MEM_WAIT", "FETCH"]},
+  ["instr_obi",
+    {"name": "req",    "wave": "10.10...1"},
+    {"name": "addr",   "wave": "=x.=x...=", "data": ["PC", "PC+4", "PC+8"]},
+    {"name": "gnt",    "wave": "10.10...1"},
+    {"name": "rvalid", "wave": "010.10..."},
+    {"name": "rdata",  "wave": "x=x.=x...", "data": ["add", "lw"]}
+  ],
+  ["data_obi",
+    {"name": "req",    "wave": "0.....10."},
+    {"name": "addr",   "wave": "x.....=x.", "data": ["rs1+imm"]},
+    {"name": "gnt",    "wave": "0.....10."},
+    {"name": "rvalid", "wave": "0......10"},
+    {"name": "rdata",  "wave": "x......=x", "data": ["word"]}
+  ],
+  {"name": "rvfi_o.valid", "wave": "0.10...10"}
+],
+ "head": {"text": "add (cycles 0-2) then lw (cycles 3-7), fastest memory", "tick": 0},
+ "config": {"hscale": 3}}

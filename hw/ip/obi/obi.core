@@ -1,0 +1,13 @@
+CAPI=2:
+name: sparecore:ip:obi:0.1.0
+description: OBI bus interface bundle
+
+filesets:
+  rtl:
+    files:
+      - rtl/obi_if.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [rtl]

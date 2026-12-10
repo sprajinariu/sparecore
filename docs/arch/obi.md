@@ -8,8 +8,8 @@ OBI (Open Bus Interface) is a lightweight on-chip memory interface, standardized
 2. [Concept](#2-concept)
 3. [Signals](#3-signals)
 4. [Transfers](#4-transfers)
-5. [Protocol rules](#5-protocol-rules)
-6. [Comparison with AXI4](#6-comparison-with-axi4)
+5. [Rules](#5-rules)
+6. [Comparison with alternatives](#6-comparison-with-alternatives)
 7. [Use in this project](#7-use-in-this-project)
 8. [References](#8-references)
 
@@ -48,10 +48,10 @@ OBI defines a mandatory core set and several optional signals. This project uses
 | `gnt` | memory → core | 1 | request | Memory accepts the request. Transfer of the request happens when `req` and `gnt` are both high. |
 | `addr` | core → memory | 32 | request | Byte address. |
 | `we` | core → memory | 1 | request | 1 = write (store), 0 = read (fetch or load). |
-| `be` | core → memory | 4 | request | Byte enables: which of the 4 bytes are written. Supports byte and half-word stores. |
+| `be` | core → memory | 4 | request | Byte enables: which of the 4 bytes are accessed (written, for a store). Supports byte and half-word accesses. |
 | `wdata` | core → memory | 32 | request | Write data. |
 | `rvalid` | memory → core | 1 | response | A response is present this cycle. |
-| `rdata` | memory → core | 32 | response | Read data. Ignored for writes. |
+| `rdata` | memory → core | 32 | response | Read data. Valid only in the cycle `rvalid` is high, so a core that needs it later must capture it then. Ignored for writes. |
 | `err` | memory → core | 1 | response | The access failed (e.g. no device at that address). |
 
 Optional signals not used here include transaction IDs, a response-side ready (`rready`, which lets the core back-pressure responses), and memory-attribute and atomic-operation fields.
@@ -72,16 +72,16 @@ From the core's point of view these two cases are identical — a request was ac
 
 ![Pipelined reads](figures/obi-read-pipelined.svg)
 
-## 5. Protocol rules
+## 5. Rules
 
 1. Once asserted, a request and its address-phase signals stay stable until granted.
 2. Every granted request receives exactly one response.
 3. Responses return in the order the requests were granted.
 4. A response with `err` set reports a failed access. The core converts it into an exception: an *instruction access fault* on the fetch port, a *load* or *store access fault* on the data port.
 
-## 6. Comparison with AXI4
+## 6. Comparison with alternatives
 
-The memory system behind the caches uses AXI4, the industry-standard on-chip bus. The two protocols target different jobs.
+The main alternative is AXI4, the industry-standard on-chip bus, which this project uses for the memory system behind the caches. The two protocols target different jobs.
 
 | | OBI | AXI4 |
 |---|---|---|
@@ -95,22 +95,24 @@ A core fetching one instruction at a time needs neither bursts nor reordering; a
 
 ## 7. Use in this project
 
-The core has two OBI manager ports: one for instruction fetch, one for loads and stores. What is connected behind them changes between phases; the core does not.
+The core has two OBI manager ports: one for instruction fetch, one for loads and stores. What is connected behind them changes between phases; the core's ports do not (the core itself is replaced in Phase 1).
 
 ```mermaid
 flowchart LR
-    subgraph core["Core (unchanged across phases)"]
-        F["Fetch"]
-        L["Load / store"]
+    subgraph CORE["Core"]
+        F["fetch"]
+        L["load / store"]
     end
-    F -- OBI --> M1
-    L -- OBI --> M1
-    M1["Phases 0–3: simple memory"]
-    M2["Phase 4: caches → AXI4 → main memory"]
-    M1 -. replaced by .-> M2
+    M1["Phases 0 to 3<br/>simulation memory model"]
+    M2["Phase 4<br/>caches, AXI4, main memory"]
+    F -- "OBI" --> M1
+    L -- "OBI" --> M1
+    M1 -. "replaced by" .-> M2
 ```
 
-The core's performance counters record cycles lost waiting on each port. In phases 0–3 this number is close to zero; phase 4 measures how much each cache configuration reduces it relative to an uncached AXI4 memory.
+In Phase 0 the memory behind both ports is a simulation-only model of a single 1 MiB RAM at `0x8000_0000`. Its latency is selected per run: *fixed* is the fastest case of section 4 (grant in the request cycle, response in the next cycle); *random* delays the grant by 0–3 cycles and the response by 1–4 cycles after the grant, which exercises the busy-memory case. An address outside the RAM gets a response with `err` set. The Phase 0 core has no exception handling yet, so instead of raising an access fault (rule 4) it stops; see [core-simple.md](core-simple.md).
+
+From Phase 1, the core's performance counters record cycles lost waiting on each port. In phases 0–3 this number is close to zero; phase 4 measures how much each cache configuration reduces it relative to an uncached AXI4 memory.
 
 ## 8. References
 

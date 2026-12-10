@@ -1,0 +1,58 @@
+CAPI=2:
+name: sparecore:ip:rv_common:0.1.0
+description: Shared datapath blocks (ALU, branch compare, register file, decoder, load/store alignment)
+
+filesets:
+  rtl:
+    depend:
+      - sparecore:pkg:pkg
+    files:
+      - rtl/rv_alu.sv
+      - rtl/rv_decoder.sv
+      - rtl/rv_lsu_align.sv
+      - rtl/rv_branch_cmp.sv
+      - rtl/rv_regfile.sv
+    file_type: systemVerilogSource
+  tb_alu:
+    files: [tb/tb_rv_alu.sv]
+    file_type: systemVerilogSource
+  tb_branch_cmp:
+    files: [tb/tb_rv_branch_cmp.sv]
+    file_type: systemVerilogSource
+  tb_decoder:
+    files: [tb/tb_rv_decoder.sv]
+    file_type: systemVerilogSource
+  tb_lsu_align:
+    files: [tb/tb_rv_lsu_align.sv]
+    file_type: systemVerilogSource
+  tb_regfile:
+    files: [tb/tb_rv_regfile.sv]
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [rtl]
+  sim_rv_alu: &sim
+    default_tool: verilator
+    filesets: [rtl, tb_alu]
+    toplevel: tb_rv_alu
+    tools:
+      verilator:
+        mode: cc
+        verilator_options: ["--binary", "--timing", "--timescale", "1ns/1ps", "-Wno-TIMESCALEMOD", "-Wno-lint", "-Wno-style"]
+  sim_rv_branch_cmp:
+    <<: *sim
+    filesets: [rtl, tb_branch_cmp]
+    toplevel: tb_rv_branch_cmp
+  sim_rv_regfile:
+    <<: *sim
+    filesets: [rtl, tb_regfile]
+    toplevel: tb_rv_regfile
+  sim_rv_decoder:
+    <<: *sim
+    filesets: [rtl, tb_decoder]
+    toplevel: tb_rv_decoder
+  sim_rv_lsu_align:
+    <<: *sim
+    filesets: [rtl, tb_lsu_align]
+    toplevel: tb_rv_lsu_align

@@ -1,0 +1,9 @@
+{"reg": [
+  {"bits": 7, "name": "opcode", "type": 1},
+  {"bits": 5, "name": "rd", "type": 2},
+  {"bits": 8, "name": "imm[19:12]", "type": 4},
+  {"bits": 1, "name": "imm[11]", "type": 4, "rotate": -90},
+  {"bits": 10, "name": "imm[10:1]", "type": 4},
+  {"bits": 1, "name": "imm[20]", "type": 4, "rotate": -90}
+],
+ "config": {"bits": 32, "lanes": 1, "hspace": 800, "vspace": 90, "fontsize": 13, "label": {"left": "J"}}}
