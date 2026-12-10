@@ -1,0 +1,54 @@
+CAPI=2:
+name: sparecore:dv:dv:0.1.0
+description: Simulation-only verification code (OBI memory model, program-running testbench)
+
+filesets:
+  mem_model:
+    depend:
+      - sparecore:pkg:pkg
+      - sparecore:ip:obi
+    files:
+      - sv/obi_mem_model.sv
+    file_type: systemVerilogSource
+  tb_obi_mem_model:
+    files: [tb/tb_obi_mem_model.sv]
+    file_type: systemVerilogSource
+  tb_top:
+    depend:
+      - sparecore:core:simple
+    files: [sv/tb_top.sv]
+    file_type: systemVerilogSource
+
+parameters:
+  MEM_LAT:
+    datatype: str
+    paramtype: plusarg
+    description: "Memory latency mode, fixed or random"
+  MEM_SEED:
+    datatype: int
+    paramtype: plusarg
+    description: "Seed for the random memory latencies"
+
+targets:
+  default:
+    filesets: [mem_model]
+  sim_obi_mem_model:
+    default_tool: verilator
+    filesets: [mem_model, tb_obi_mem_model]
+    toplevel: tb_obi_mem_model
+    parameters: [MEM_LAT=random, MEM_SEED]
+    tools:
+      verilator:
+        mode: cc
+        verilator_options: ["--binary", "--timing", "--timescale", "1ns/1ps", "-Wno-TIMESCALEMOD", "-Wno-lint", "-Wno-style"]
+  # Program testbench: one binary, run by py/run_tests.py with plusargs
+  # (+HEX, +TOHOST, ...; docs/arch/test-flow.md section 3.1). Not a sim_*
+  # target, so make test-ip does not run it. Built by make sim-build.
+  sim:
+    default_tool: verilator
+    filesets: [mem_model, tb_top]
+    toplevel: tb_top
+    tools:
+      verilator:
+        mode: binary
+        verilator_options: ["--timescale", "1ns/1ps", "-Wno-TIMESCALEMOD", "-Wno-lint", "-Wno-style"]

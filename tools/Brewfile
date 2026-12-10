@@ -1,0 +1,11 @@
+# Build prerequisites and runtimes only. Pinned tools (Verilator, verible,
+# RISC-V GCC) are installed by tools/install-pinned.sh, not here.
+brew "autoconf"
+brew "automake"
+brew "bison"
+brew "flex"
+brew "ccache"
+brew "help2man"
+brew "perl"
+brew "python@3.13"
+brew "node"

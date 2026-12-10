@@ -1,0 +1,6 @@
+{"reg": [
+  {"bits": 7, "name": "opcode", "type": 1},
+  {"bits": 5, "name": "rd", "type": 2},
+  {"bits": 20, "name": "imm[31:12]", "type": 4}
+],
+ "config": {"bits": 32, "lanes": 1, "hspace": 800, "fontsize": 13, "label": {"left": "U"}}}

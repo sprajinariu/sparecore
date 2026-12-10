@@ -60,7 +60,9 @@ One per design unit (each pipeline stage, core top, bridge, each cache). The sam
 ## Figures
 
 - Mermaid in the markdown for block diagrams, data flow and state machines.
+- Exception: a datapath, where the placement of blocks carries meaning (one column per step or pipeline stage, right-angled wires), is a hand-written SVG in `docs/arch/figures/`, because Mermaid places blocks automatically. It carries its own white background rectangle. A dot marks a wire that splits; crossing wires without a dot are not connected.
 - WaveDrom for timing and handshakes. Commit the `.json` source and the rendered `.svg` side by side in `docs/arch/figures/`; render with `make docs`.
+- Figures get an opaque white background (added by `make docs` via `tools/svg_bg.py`) so they read on light and dark themes.
 - Pipeline diagrams (instruction by cycle) as markdown tables.
 - No ASCII art, ever.
 

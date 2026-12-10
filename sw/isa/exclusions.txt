@@ -1,0 +1,5 @@
+# riscv-tests excluded from the build: <test> <reason>. A test is excluded only
+# for a feature the core legitimately lacks, never for a bug; the reason names
+# the feature and the phase that adds it (docs/arch/test-flow.md section 2.5).
+fence_i  needs Zifencei (Phase 2)
+ma_data  misaligned accesses trap in this core; needs trap support (Phase 2)

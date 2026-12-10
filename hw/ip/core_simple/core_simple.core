@@ -1,0 +1,17 @@
+CAPI=2:
+name: sparecore:core:simple:0.1.0
+description: Simple multi-cycle RV32I core
+
+filesets:
+  rtl:
+    depend:
+      - sparecore:pkg:pkg
+      - sparecore:ip:obi
+      - sparecore:ip:rv_common
+    files:
+      - rtl/sparecore_core_simple.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [rtl]

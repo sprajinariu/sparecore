@@ -1,0 +1,8 @@
+/* White background behind Mermaid diagrams in the VS Code Markdown preview,
+   so they read the same in dark and light colour themes. The extension wraps
+   each diagram in .mermaid-wrapper, whose height it measures from the drawn
+   diagram; style only the background so that measurement stays correct. */
+.mermaid-wrapper {
+  background: #ffffff;
+  border-radius: 4px;
+}

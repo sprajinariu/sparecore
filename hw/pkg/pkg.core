@@ -1,0 +1,14 @@
+CAPI=2:
+name: sparecore:pkg:pkg:0.1.0
+description: Shared packages (project constants, RVFI record, RV32I types)
+
+filesets:
+  rtl:
+    files:
+      - sparecore_pkg.sv
+      - rv32i_pkg.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [rtl]

@@ -1,0 +1,76 @@
+# CI: the same setup script, pinned versions and make targets as on a local
+# Ubuntu 24.04 machine (docs/setup.md). The pinned toolchain in tools/install
+# is cached, keyed on the runner image and tools/versions.env. setup-ubuntu.sh
+# runs on a cache hit too, for the apt packages, .venv and node_modules; its
+# install-pinned.sh step then skips every tool whose version already matches.
+# Each run step is a fresh shell, so each one sources tools/env.sh.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # riscv-tests only; its own nested submodules are not used.
+          submodules: true
+
+      # Restore and save are separate steps so that the toolchain is saved
+      # right after setup, even if a later test step fails.
+      - name: Restore pinned toolchain
+        id: toolchain
+        uses: actions/cache/restore@v4
+        with:
+          # The downloaded archives in tools/install/cache are not needed
+          # once the tools are installed. The key names the runs-on image:
+          # keep the two in step.
+          path: |
+            tools/install
+            !tools/install/cache
+          key: tools-ubuntu-24.04-${{ hashFiles('tools/versions.env', 'tools/install-pinned.sh') }}
+
+      - name: Setup
+        run: tools/setup-ubuntu.sh
+
+      - name: Save pinned toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            tools/install
+            !tools/install/cache
+          key: tools-ubuntu-24.04-${{ hashFiles('tools/versions.env', 'tools/install-pinned.sh') }}
+
+      - name: make doctor
+        run: source tools/env.sh && make doctor
+
+      - name: make lint
+        run: source tools/env.sh && make lint
+
+      - name: make test-ip
+        run: source tools/env.sh && make test-ip
+
+      - name: make test-smoke
+        run: source tools/env.sh && make test-smoke
+
+      - name: make test-isa
+        run: source tools/env.sh && make test-isa
+
+      - name: make test-isa MEM_LAT=random SEEDS=3
+        run: source tools/env.sh && make test-isa MEM_LAT=random SEEDS=3
+
+      - name: doctor negative test
+        run: source tools/env.sh && tools/tests/doctor_negative.sh

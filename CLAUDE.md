@@ -11,12 +11,14 @@ Design and plans live in `docs/plans/`; the reading path for the architecture do
 - Host is macOS (Apple silicon) with Homebrew. CI runs on Ubuntu (GitHub Actions) with the same setup script and versions.
 - Run `source tools/env.sh` before running any tool (puts the pinned toolchain on `PATH`).
 - Simulator: Verilator 5.x. Lint: Verilator `-Wall` plus verible. Testbenches are SystemVerilog only (no UVM, no cocotb). Python is glue only (runners, trace diff, reports).
+- CI (`.github/workflows/ci.yml`) runs the setup script and make targets on every push and pull request; it caches the pinned toolchain (`tools/install`) keyed on `tools/versions.env`.
 
 ## Git rules
 
 - Do not include `Co-Authored-By` trailers in commit messages.
 - **One branch per plan.** Every plan in `docs/plans/` gets its own fresh branch, created from up-to-date `main`. Do not reuse the branch of a previous plan. Naming: `feat/<topic>`, `refactor/<topic>`, `fix/<topic>`. Do not commit plan work directly to `main`. If a plan depends on an unmerged predecessor, branch from the predecessor and note the dependency in the PR description.
 - **Squash at plan completion.** When a plan is implemented and its tests pass, squash its commits into one before the PR. Verify every commit on the branch belongs to the plan; move unrelated commits to their own branch first. The squashed message describes the outcome of the plan and names the concept introduced, not only the code changed.
+- A PR description names the concept the plan introduced.
 - **Allowed on any branch** without splitting out: doc updates for the plan's own changes, small general fixes (typos, formatting, one-line bug fixes, adjacent `.gitignore` tweaks).
 - Do not commit large or generated files (waveforms, simulation outputs, binaries, `build/`, `tools/install/`).
 - The initial bootstrap commit (conventions and docs only) was made on `main` as a one-time exception.
@@ -32,7 +34,7 @@ Full rules and a file template: `.claude/skills/rtl-writing/SKILL.md`. Summary:
 - Declarations at the top of the module; `always_comb` assigns defaults first.
 - Lint-clean under Verilator `-Wall`; only `-Wno-UNUSED` may be suppressed.
 - Every file starts with the license header (Apache-2.0, SPDX).
-- Layout: `hw/ip/<block>/{rtl,tb}` with a FuseSoC `.core` per block; `dv/` for the program-running TB; `sw/` for test env, kernels, benchmarks.
+- Layout: `hw/ip/<block>/{rtl,tb}` with a FuseSoC `.core` per block; `hw/ip/<block>/lint/` may hold a lint-only wrapper top (used by `core_simple`); `dv/` for the program-running TB; `sw/` for test env, kernels, benchmarks.
 
 ## Testbench style
 
@@ -49,7 +51,7 @@ Full rules, templates and review step: `.claude/skills/doc-writing/SKILL.md`. Su
 
 - Two kinds of docs in `docs/arch/`. **Background docs** (standards and cross-cutting concepts): 1 Purpose, 2 Concept, 3 Signals/Interface, 4 Transfers/Behaviour, 5 Rules, 6 Comparison with alternatives, 7 Use in this project, 8 References. **Design docs** (one per design unit, same sections for every unit): 1 Purpose, 2 Concept, 3 Interface, 4 Architecture, 5 Behaviour and timing, 6 Configuration, 7 Performance, 8 Limitations, 9 References. Design docs are the contract for RTL and TB.
 - Style: first sentence states what the thing is; numbered headers with a Contents list; no summary callouts; plain direct sentences; worked examples over abstract description; terms defined before use. Port and interface tables yes; internal signal names, register-by-register narration and RTL detail no.
-- Figures: Mermaid for block diagrams, data flow, state machines; WaveDrom for timing (source committed, rendered to SVG); pipeline diagrams as markdown tables. No ASCII art.
+- Figures: Mermaid for block diagrams, data flow, state machines (hand-written SVG for datapaths, where block placement matters); WaveDrom for timing (source committed, rendered to SVG); pipeline diagrams as markdown tables. No ASCII art.
 - `docs/plans/` holds process artifacts (designs, plans, results). `docs/arch/README.md` is the reading path.
 - Before a doc is handed over, a fresh reviewer reads it as "an experienced digital designer new to CPUs".
 - `docs/arch/obi.md` is the approved sample of the style.
@@ -63,6 +65,7 @@ Full rules, templates and review step: `.claude/skills/doc-writing/SKILL.md`. Su
 - Plans are broken into reviewable steps, one concept per step where possible.
 - Do not pass tests by bending the test environment to hide core bugs; a custom test env may only omit features the core legitimately lacks, each exclusion documented with its reason.
 - Performance claims need a repeatable method: fixed workload, fixed memory-latency model, counters read from the core.
+- Performance features are switchable through a `CFG` profile; every CPI or performance result is reported with its cost column and the memory-latency model used.
 
 ## Reproducible setup
 
@@ -74,16 +77,19 @@ Full rules, templates and review step: `.claude/skills/doc-writing/SKILL.md`. Su
 
 ## Make targets
 
-Phase 0 targets, added by later tasks of the Phase 0 plan (details are filled in as each lands):
+Run `source tools/env.sh` first. `make help` prints a short version.
 
-| Target | Purpose |
-|---|---|
-| `make setup` | Install tools at pinned versions (added by later tasks) |
-| `make doctor` | Check installed tools against the version file (added by later tasks) |
-| `make docs` | Render figures (WaveDrom to SVG) (added by later tasks) |
-| `make lint` | Verilator `-Wall` and verible (added by later tasks) |
-| `make test-ip` | Run all per-block unit testbenches (added by later tasks) |
-| `make sim-build` | Build the program-running simulator (added by later tasks) |
-| `make run` | Run one program on the simulator (added by later tasks) |
-| `make test-smoke` | Quick end-to-end check (added by later tasks) |
-| `make test-isa` | Run `riscv-tests` rv32ui (added by later tasks) |
+| Target | Purpose | Variables |
+|---|---|---|
+| `make setup` | Install tools at pinned versions (`tools/setup-macos.sh` or `tools/setup-ubuntu.sh`) | |
+| `make doctor` | Check installed tools against `tools/versions.env` | |
+| `make docs` | Render WaveDrom figures to SVG (white background added by `tools/svg_bg.py`) | |
+| `make lint` | Verilator `-Wall` and verible over `hw/` | |
+| `make test-ip` | Run every `sim_*` unit testbench target of every `.core` | `SEED=<n>`: memory-model seed of the testbenches that take one (default 1) |
+| `make sim-build` | Build the program testbench into `build/sim/` | |
+| `make run TEST=<name>` | Run one program with the retire trace on (`TEST=<suite>/<name>` when the name is in several suites) | `TEST`, `MEM_LAT`, `SEEDS` |
+| `make test-smoke` | Run the smoke programs (quick end-to-end check) | `MEM_LAT`, `SEEDS` |
+| `make test-isa` | Run riscv-tests rv32ui | `MEM_LAT`, `SEEDS` |
+| `make sw` | Build the test programs only (`sw-smoke`, `sw-isa` for one suite) | |
+
+`MEM_LAT=fixed|random` selects the memory-latency model (default `fixed`); `SEEDS=<n>` runs each program with seeds 1 to n (default 1). `SEED` (unit testbenches) and `SEEDS` (program runs) are different variables.

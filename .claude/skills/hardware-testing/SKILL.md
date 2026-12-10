@@ -9,8 +9,8 @@ description: Use when writing SystemVerilog unit testbenches or program-level te
 
 Two test layers exist in sparecore:
 
-1. **SV unit testbenches**: one per RTL block, in `hw/ip/<block>/tb/tb_<block>.sv`.
-2. **Program-running testbench**: one generic TB in `dv/` that loads an ELF, serves it through OBI memory models, watches stores to `tohost`, and ends with pass or fail (plus a cycle timeout). It runs `riscv-tests` and every other software test. The standard suites and Spike are the references; there is no homegrown golden model.
+1. **SV unit testbenches**: one per RTL block, in `hw/ip/<block>/tb/tb_<module>.sv`.
+2. **Program-running testbench**: one generic TB in `dv/` that loads a hex image of the ELF, serves it through OBI memory models, watches stores to `tohost`, and ends with pass or fail (plus a cycle timeout). It runs `riscv-tests` and every other software test. The standard suites and Spike are the references; there is no homegrown golden model.
 
 Both layers must pass before a block is complete.
 
@@ -18,7 +18,7 @@ Both layers must pass before a block is complete.
 
 ### Testbench Template
 
-**Critical**: always use `drv_*` intermediaries assigned with blocking `=` in the initial block, then register them onto the DUT inputs with `always_ff @(posedge clk)`. This avoids Verilator races where assignments in initial blocks arrive after the DUT has sampled at the posedge.
+**Critical**: for clocked DUT inputs, use `drv_*` intermediaries assigned with blocking `=` in the initial block, then register them onto the DUT inputs with `always_ff @(posedge clk)`. This avoids Verilator races where assignments in initial blocks arrive after the DUT has sampled at the posedge. See "Race-free stimulus" below for the full set of patterns and when to use each.
 
 The example drives an OBI response channel for a block that is a manager on an OBI port.
 
@@ -28,7 +28,7 @@ The example drives an OBI response channel for a block that is a manager on an O
 // SPDX-License-Identifier: Apache-2.0
 
 `timescale 1ns/1ps
-module tb_sparecore_<name>;
+module tb_<module>;
 
   localparam int CLK_PERIOD = 10; // ns
 
@@ -36,10 +36,13 @@ module tb_sparecore_<name>;
   logic clk = 0;
   always #(CLK_PERIOD/2) clk = ~clk;
 
-  // Reset
-  logic rst_n;
+  // Reset, released through a register like every other input
+  logic drv_rst_n = 1'b0;
+  logic rst_n     = 1'b0;
+  always_ff @(posedge clk) rst_n <= drv_rst_n;
 
-  // Driver intermediaries: driven with blocking = in the initial block
+  // Driver intermediaries: driven with blocking = in the initial block.
+  // Initialised, so the registered DUT inputs are never X after the first edge.
   logic        drv_gnt    = 1'b0;
   logic        drv_rvalid = 1'b0;
   logic [31:0] drv_rdata  = '0;
@@ -89,19 +92,26 @@ module tb_sparecore_<name>;
       $display("PASS %s", name);
   endtask
 
+  // Advance to just after the next posedge: drv_* changes and output checks
+  // then never fall on a clock edge.
+  task automatic tick;
+    @(posedge clk);
+    #1;
+  endtask
+
   initial begin
     // Reset
-    rst_n = 0;
-    repeat (4) @(posedge clk);
-    rst_n = 1;
-    @(posedge clk);
+    repeat (4) tick;
+    drv_rst_n = 1'b1;
+    tick;  // rst_n rises at this edge
+    tick;
 
     // --- Test cases ---
-    // Set drv_* with blocking =, then @(posedge clk) to advance,
-    // then read DUT outputs (stable at/after the posedge).
+    // Set drv_* with blocking =, then tick: the DUT sees the new value from
+    // the next edge on. Read DUT outputs after a tick.
 
     drv_gnt = 1'b1;
-    @(posedge clk);
+    tick;  // gnt is 1 from here
     // sample outputs here
 
     // Report
@@ -112,6 +122,22 @@ module tb_sparecore_<name>;
 endmodule
 ```
 
+### Race-free stimulus
+
+In Verilator, an initial block that wakes on `@(posedge clk)` runs in the same time step as every `always_ff` on that edge, in no fixed order. A value it writes at the edge may or may not be seen by the DUT at that edge. The testbenches use these patterns to remove the race:
+
+| DUT | Pattern | Used in |
+|---|---|---|
+| Combinational (no clock) | `drv_*` feed the DUT inputs directly; drive, wait `#1`, check | `tb_rv_alu`, `tb_rv_branch_cmp`, `tb_rv_decoder`, `tb_rv_lsu_align` |
+| Clocked | `drv_*`, initialised at declaration, registered onto the DUT inputs by `always_ff @(posedge clk)`; advance with `tick` (`@(posedge clk); #1;`) | `tb_rv_regfile` |
+| Clocked, with other processes reacting to reset (memory model, monitors) | Reset released through a register too: `drv_rst_n` set in the initial block, `always_ff @(posedge clk) rst_n <= drv_rst_n;` | `tb_top` |
+| Clocked, `tb_obi_mem_model` | Reset driven directly by the initial block. Acceptable there because the first check waits two edges plus `#1`; new TBs should use the registered release above | `tb_obi_mem_model` |
+
+- Initialise every `drv_*` where it is declared (`logic drv_we = 1'b0;`), so the registered DUT inputs hold known values from the first edge and no X enters the DUT.
+- Use `tick` whenever the initial block changes `drv_*` and checks outputs cycle by cycle. After `#1` the edge's updates have settled: changing `drv_*` cannot race the registering `always_ff`, and outputs read are those of the cycle that just started. A registered input reaches the DUT at the edge after the `drv_*` change: one cycle of latency to count in expected timing.
+- A bare `@(posedge clk)` before changing `drv_*` is enough only where it does not matter whether the change lands at this edge or the next, for example reset release followed by `wait (rst_n)`.
+- Asserting the asynchronous reset directly (`rst_n = 0; #1; check`) is fine away from an edge, to test that reset acts without a clock.
+
 ### Rules
 
 - Your job is to discover implementation issues, not to confirm that the code runs.
@@ -120,7 +146,7 @@ endmodule
 - For OBI-facing blocks, test varied latency: grant in the same cycle as the request, grant delayed, response one cycle after grant, response delayed, back-to-back requests. Results must not depend on latency.
 - Use `!==` (4-state inequality), never `!=`; it catches X and Z.
 - Each test case is one `check()` call with a descriptive name.
-- Always use the `drv_*` plus posedge-register pattern for DUT inputs.
+- Use the `drv_*` plus posedge-register pattern for clocked DUT inputs.
 - Use `$display` plus the `num_errors` counter for accumulated failures; `$fatal(1, ...)` at the end if any failed.
 - Verilator only.
 
@@ -130,7 +156,7 @@ Each block's testbench is a FuseSoC target in the block's `.core` file. Do not w
 
 To add a block's testbench:
 
-1. Add the TB source and a `tb` target (Verilator, top `tb_sparecore_<name>`) to `hw/ip/<block>/<block>.core`.
+1. Add the TB source and a `sim_<module>` target (Verilator, top `tb_<module>`) to `hw/ip/<block>/<block>.core`; `make test-ip` runs every target whose name starts with `sim_`.
 2. Confirm `make test-ip` picks it up.
 3. Document the new test in `CLAUDE.md` if it adds a make target or changes usage.
 

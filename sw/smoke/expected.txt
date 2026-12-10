@@ -1,0 +1,10 @@
+# Expected result of each smoke program: <name> <expected result line (full)>
+# (docs/arch/test-flow.md sections 3.2 and 7).
+pass TEST PASS
+fail TEST FAIL test 3
+hang TEST FAIL timeout pc=80000000
+illegal TEST FAIL trap pc=80000000 insn=00000000
+misaligned TEST FAIL trap pc=80000008 insn=0002a303
+bus_err TEST FAIL trap pc=80000004 insn=0002a303
+fetch_err TEST FAIL trap pc=00000100 insn=00000000
+misaligned_jump TEST FAIL trap pc=80000008 insn=00028067
