@@ -27,7 +27,7 @@
 - Spike command: RAM at `0x80000000`, size `0x100000` (`-m0x80000000:0x100000`), ISA `rv32i`, commit log on. Plan 1c adds the console region and the counter CSRs; leave one place in the script where the memory regions and ISA string are defined.
 - Normalised form (C5), one line per retired instruction: `<pc> <insn> [x<rd>=<value>] [mem <addr> [<store data>]]`, all hex, 8 digits. `x0` writes omitted. Load data is not compared (it is checked through `rd`). Spike's boot-ROM instructions (PC below `0x80000000`) dropped. Spike's log cut after the first store to the `tohost` address (from `nm`).
 - Masking rules (values that legitimately differ) live in one table in the script, each with a reason; Phase 1b has none, plan 1c adds counter CSR reads.
-- Targets compare passing programs only. Programs that end in a halt (smoke `illegal`, `misaligned`, `bus_err`, `fetch_err`, `misaligned_jump`, `fail`, `hang`, hazard `halt_shadow_store`) are not compared: Spike takes a trap there and the logs diverge by design.
+- Targets compare passing programs only. Programs that end in a halt (smoke `illegal`, `misaligned`, `bus_err`, `fetch_err`, `misaligned_jump`, `fail`, `hang`, hazard `halt_shadow_store`, `err_shadow_store`) are not compared: Spike takes a trap there and the logs diverge by design.
 
 ## Review Focus
 
@@ -100,7 +100,7 @@ def main(argv) -> int   # spike_diff.py --elf E --trace T [--context N] ; exit 0
 - Modify: `Makefile` (`diff`, `test-diff`, `help`), `.github/workflows/ci.yml`, `CLAUDE.md` (make-target table), `docs/arch/spike-diff.md` §7 if names changed
 
 **Interfaces:**
-- Produces: `make diff TEST=<name> [CFG=...] [MEM_LAT=...]` (runs the program with a trace like `make run`, then `spike_diff.py`); `make test-diff [CFG=...] [MEM_LAT=...] [SEEDS=...]` (every rv32ui program and every hazard program except `halt_shadow_store`; a summary line per program; non-zero exit if any mismatch). The list of compared suites is one make variable, `DIFF_ELF`, that plan 1c extends with the kernels.
+- Produces: `make diff TEST=<name> [CFG=...] [MEM_LAT=...]` (runs the program with a trace like `make run`, then `spike_diff.py`); `make test-diff [CFG=...] [MEM_LAT=...] [SEEDS=...]` (every rv32ui program and every hazard program except the two that halt; a summary line per program; non-zero exit if any mismatch). The list of compared suites is one make variable, `DIFF_ELF`, that plan 1c extends with the kernels.
 
 - [ ] **Step 1: Write `spike_diff_negative.sh`**: builds `rv32ui/add`, runs it with a trace, flips one hex digit of one `x<rd>=` value in a copy of the trace, runs `spike_diff.py` on the copy → asserts exit 1 and that the output names the PC of the changed line.
 - [ ] **Step 2: Run** it → fails (targets missing or script not wired).
