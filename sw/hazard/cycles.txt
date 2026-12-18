@@ -1,0 +1,25 @@
+# Expected cycle count of the hazard programs per build profile:
+# <name> <profile> <cycles> (docs/arch/core-pipeline.md section 5.6, the table
+# "All programs"; counting rule in docs/arch/background/test-flow.md section
+# 3.2). Checked only at MEM_LAT=fixed. The programs that halt have no entry,
+# and neither has the profile simple, whose count the document does not give.
+raw_dist1 stall 30
+raw_dist1 fwd 24
+raw_dist2 stall 30
+raw_dist2 fwd 26
+raw_dist3 stall 30
+raw_dist3 fwd 28
+load_use stall 33
+load_use fwd 27
+load_store stall 24
+load_store fwd 19
+branch_dep stall 26
+branch_dep fwd 20
+jalr_dep stall 26
+jalr_dep fwd 20
+branch_shadow_store stall 28
+branch_shadow_store fwd 24
+fwd_held stall 59
+fwd_held fwd 51
+fault_held stall 50
+fault_held fwd 42

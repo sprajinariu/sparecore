@@ -1,2 +1,4 @@
 # Project constants are UPPER_SNAKE (MEM_BASE, OPC_*), not the CamelCase verible expects.
 -parameter-name-style
+# Lines up to 120 characters.
+line-length=length:120

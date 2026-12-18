@@ -30,11 +30,14 @@ Full rules and a file template: `.claude/skills/rtl-writing/SKILL.md`. Summary:
 - Synthesizable SystemVerilog; `logic` only (never `wire`/`reg`); `always_ff` and `always_comb` only.
 - `unique case` with a `default` branch; never `casex`/`casez`.
 - Named port connections only. Port suffixes `_i`/`_o`. Active-low asynchronous-assert reset named `rst_ni`; clock `clk_i`.
-- Package and module prefix is `sparecore` (e.g. `sparecore_pkg`).
+- Package and module prefix is `sparecore` (e.g. `sparecore_pkg`, `sparecore_fetch`). Exception: `rv_*` for the small generic RISC-V building blocks in `hw/ip/rv_common` (ALU, decoder, register file and so on). Pipeline stages and everything else that belongs to this project's cores is `sparecore_*`; parts that several cores share are in `hw/ip/core_common`.
 - Declarations at the top of the module; `always_comb` assigns defaults first.
+- A signal's prefix names the stage or step it belongs to (`ex_fault`, `wb_retire`, `req_new`). Signals that travel together, and the registers of one section, are one packed structure.
+- In the module body, sections are boxes with the title on the left; one-line headers with the title centered only group the declarations. Assignments are aligned in columns by hand (no formatter).
+- Comments describe the hardware, never how the code came to be.
 - Lint-clean under Verilator `-Wall`; only `-Wno-UNUSED` may be suppressed.
 - Every file starts with the license header (Apache-2.0, SPDX).
-- Layout: `hw/ip/<block>/{rtl,tb}` with a FuseSoC `.core` per block; `hw/ip/<block>/lint/` may hold a lint-only wrapper top (used by `core_simple`); `dv/` for the program-running TB; `sw/` for test env, kernels, benchmarks.
+- Layout: `hw/ip/<block>/{rtl,tb}` with a FuseSoC `.core` per block; `hw/ip/<block>/lint/` may hold a lint-only wrapper top (used by `core_simple`, `core_pipeline` and its fetch unit); `dv/` for the program-running TB; `sw/` for test env, kernels, benchmarks.
 
 ## Testbench style
 
@@ -49,12 +52,13 @@ Full rules: `.claude/skills/hardware-testing/SKILL.md`. Summary:
 
 Full rules, templates and review step: `.claude/skills/doc-writing/SKILL.md`. Summary:
 
-- Two kinds of docs in `docs/arch/`. **Background docs** (standards and cross-cutting concepts): 1 Purpose, 2 Concept, 3 Signals/Interface, 4 Transfers/Behaviour, 5 Rules, 6 Comparison with alternatives, 7 Use in this project, 8 References. **Design docs** (one per design unit, same sections for every unit): 1 Purpose, 2 Concept, 3 Interface, 4 Architecture, 5 Behaviour and timing, 6 Configuration, 7 Performance, 8 Limitations, 9 References. Design docs are the contract for RTL and TB.
+- Two kinds of docs in `docs/arch/`. **Background docs** (standards and cross-cutting concepts): 1 Purpose, 2 Concept, 3 Signals/Interface, 4 Transfers/Behaviour, 5 Rules, 6 Comparison with alternatives, 7 Use in this project, 8 References. **Design docs** (one per core and one per block; a block is an RTL module with its own testbench; a pipeline stage gets no doc of its own): 1 Purpose, 2 Concept, 3 Interface, 4 Architecture, 5 Behaviour and timing, 6 Configuration, 7 Performance, 8 Limitations, 9 References. Design docs are the contract for RTL and TB.
+- Folders: `docs/arch/` holds the reading path and the core docs (`core-*.md`), `docs/arch/blocks/` the block docs, `docs/arch/background/` the background docs, `docs/arch/figures/` all figures.
 - Style: first sentence states what the thing is; numbered headers with a Contents list; no summary callouts; plain direct sentences; worked examples over abstract description; terms defined before use. Port and interface tables yes; internal signal names, register-by-register narration and RTL detail no.
 - Figures: Mermaid for block diagrams, data flow, state machines (hand-written SVG for datapaths, where block placement matters); WaveDrom for timing (source committed, rendered to SVG); pipeline diagrams as markdown tables. No ASCII art.
 - `docs/plans/` holds process artifacts (designs, plans, results). `docs/arch/README.md` is the reading path.
 - Before a doc is handed over, a fresh reviewer reads it as "an experienced digital designer new to CPUs".
-- `docs/arch/obi.md` is the approved sample of the style.
+- `docs/arch/background/obi.md` is the approved sample of the style.
 
 ## Learning workflow
 
@@ -84,12 +88,20 @@ Run `source tools/env.sh` first. `make help` prints a short version.
 | `make setup` | Install tools at pinned versions (`tools/setup-macos.sh` or `tools/setup-ubuntu.sh`) | |
 | `make doctor` | Check installed tools against `tools/versions.env` | |
 | `make docs` | Render WaveDrom figures to SVG (white background added by `tools/svg_bg.py`) | |
+| `make docs-check` | Check relative links and heading anchors in `docs/` and `README.md` | |
 | `make lint` | Verilator `-Wall` and verible over `hw/` | |
 | `make test-ip` | Run every `sim_*` unit testbench target of every `.core` | `SEED=<n>`: memory-model seed of the testbenches that take one (default 1) |
-| `make sim-build` | Build the program testbench into `build/sim/` | |
-| `make run TEST=<name>` | Run one program with the retire trace on (`TEST=<suite>/<name>` when the name is in several suites) | `TEST`, `MEM_LAT`, `SEEDS` |
-| `make test-smoke` | Run the smoke programs (quick end-to-end check) | `MEM_LAT`, `SEEDS` |
-| `make test-isa` | Run riscv-tests rv32ui | `MEM_LAT`, `SEEDS` |
-| `make sw` | Build the test programs only (`sw-smoke`, `sw-isa` for one suite) | |
+| `make sim-build` | Build the program testbench into `build/sim/<profile>/` | `CFG` |
+| `make run TEST=<name>` | Run one program with the retire trace on (`TEST=<suite>/<name>` when the name is in several suites) | `TEST`, `CFG`, `MEM_LAT`, `SEEDS` |
+| `make test-smoke` | Run the smoke programs (quick end-to-end check) | `CFG`, `MEM_LAT`, `SEEDS` |
+| `make test-hazard` | Run the hazard programs and check their cycle counts at `MEM_LAT=fixed` | `CFG`, `MEM_LAT`, `SEEDS` |
+| `make test-isa` | Run riscv-tests rv32ui | `CFG`, `MEM_LAT`, `SEEDS` |
+| `make test-trace-eq CFG=<stall\|fwd>` | Check that the pipeline profile gives the same retire traces as the simple core (rv32ui, hazard programs that do not halt); traces in `build/trace-eq/<date>-<time>/` | `CFG`, `MEM_LAT`, `SEEDS` |
+| `make pipeview TEST=<name> CFG=<stall\|fwd>` | Run one program and show it as an instruction-by-cycle table, `build/pipeview/<profile>/<suite>/<name>.md` | `TEST`, `CFG`, `CYCLES=<from>:<to>`, `MEM_LAT`, `SEEDS` |
+| `make test-pipe-numbering CFG=<stall\|fwd>` | Check that the pipe log of every hazard program agrees with its retire trace (fixed latency, and random latency with 3 seeds) | `CFG` |
+| `make test-py` | Run the unit tests of the Python tools in `py/tests/` | |
+| `make ci-profile CFG=<p>` | The program tests CI runs for one profile: smoke, hazard and isa at fixed latency, smoke and isa at `random` with 3 seeds, hazard at `random` with 10 seeds, and for `stall` and `fwd` also trace equality (fixed, and `random` with 3 seeds) and pipe numbering | `CFG` |
+| `make ci` | What CI runs after `make doctor`, `make lint` and `make test-ip`: `docs-check`, `test-py`, and `ci-profile` for `simple`, `stall` and `fwd` one after the other | |
+| `make sw` | Build the test programs only (`sw-smoke`, `sw-hazard`, `sw-isa` for one suite) | |
 
-`MEM_LAT=fixed|random` selects the memory-latency model (default `fixed`); `SEEDS=<n>` runs each program with seeds 1 to n (default 1). `SEED` (unit testbenches) and `SEEDS` (program runs) are different variables.
+`MEM_LAT=fixed|random` selects the memory-latency model (default `fixed`); `SEEDS=<n>` runs each program with seeds 1 to n (default 1). `SEED` (unit testbenches) and `SEEDS` (program runs) are different variables. `CFG=simple|stall|fwd` selects the build profile of every target that runs programs (default `fwd`). The profiles share the programs and their logs in `build/sw/`, so make commands of different profiles must not run at the same time.

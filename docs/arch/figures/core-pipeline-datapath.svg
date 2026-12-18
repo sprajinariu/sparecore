@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1470" height="700" viewBox="0 0 1470 700" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Datapath of sparecore_core_pipeline (docs/arch/core-pipeline.md section 4).
+       Hand-placed: one column per pipeline stage; right-angled wires; a dot where
+       a wire splits, no dot where wires only cross. A narrow bar between two
+       columns is a pipeline register: a wire through it is registered, a wire
+       above or below it is not. Dashed wires exist only in the fwd profile.
+       The fetch unit is one module drawn in two parts, requests in IF and buffer in ID.
+       Below the horizontal line: the OBI signals that leave the core, one wire per
+       direction and port, memory, and the retire report. -->
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+  </defs>
+  <rect width="1470" height="700" fill="#ffffff"/>
+
+  <!-- stage columns -->
+  <rect x="5" y="24" width="200" height="500" fill="#f3f4f6"/>
+  <rect x="645" y="24" width="350" height="500" fill="#f3f4f6"/>
+  <rect x="1235" y="24" width="230" height="500" fill="#f3f4f6"/>
+  <g font-weight="bold" fill="#555" text-anchor="middle">
+    <text x="105" y="17">IF</text>
+    <text x="495" y="17">ID</text>
+    <text x="820" y="17">EX</text>
+    <text x="1115" y="17">MEM</text>
+    <text x="1350" y="17">WB</text>
+  </g>
+
+  <!-- pipeline registers -->
+  <g fill="#d9d4f2" stroke="#6b5fbf" stroke-width="1.2">
+    <rect x="640" y="120" width="10" height="280"/>
+    <rect x="990" y="120" width="10" height="280"/>
+    <rect x="1230" y="120" width="10" height="280"/>
+  </g>
+  <g fill="#555" font-size="10" text-anchor="middle">
+    <text x="645" y="412">ID/EX</text>
+    <text x="995" y="412">EX/MEM</text>
+    <text x="1235" y="412">MEM/WB</text>
+  </g>
+
+  <!-- wires -->
+  <g fill="none" stroke="#333" stroke-width="1.5">
+    <polyline points="105,307 105,440" marker-end="url(#arr)"/>
+    <polyline points="165,455 270,455 270,299" marker-end="url(#arr)"/>
+    <polyline points="345,277 385,277" marker-end="url(#arr)"/>
+    <polyline points="385,470 325,470 325,299" marker-end="url(#arr)"/>
+    <polyline points="435,255 435,209" marker-end="url(#arr)"/>
+    <polyline points="435,299 435,440" marker-end="url(#arr)"/>
+    <polyline points="485,187 535,187" marker-end="url(#arr)"/>
+    <polyline points="625,187 690,187" marker-end="url(#arr)"/>
+    <polyline points="485,287 850,287" marker-end="url(#arr)"/>
+    <polyline points="790,187 850,187" marker-end="url(#arr)"/>
+    <polyline points="820,187 820,267 850,267" marker-end="url(#arr)"/>
+    <polyline points="820,187 820,142 1115,142 1115,255" marker-end="url(#arr)"/>
+    <polyline points="960,277 1055,277" marker-end="url(#arr)"/>
+    <polyline points="1100,299 1100,440" marker-end="url(#arr)"/>
+    <polyline points="1175,462 1350,462 1350,299" marker-end="url(#arr)"/>
+    <polyline points="1025,277 1025,340 1265,340 1265,285 1290,285" marker-end="url(#arr)"/>
+    <polyline points="1410,277 1440,277 1440,88 435,88 435,143" marker-end="url(#arr)"/>
+    <polyline points="580,88 580,165" marker-end="url(#arr)"/>
+    <polyline points="905,165 905,56 85,56 85,247" marker-end="url(#arr)"/>
+    <polyline points="978,277 978,72 125,72 125,247" marker-end="url(#arr)"/>
+    <polyline points="1055,470 930,470 930,374" marker-end="url(#arr)"/>
+    <polyline points="875,374 875,505 22,505 22,277 45,277" marker-end="url(#arr)"/>
+    <polyline points="1025,340 1025,428 765,428 765,209" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+    <polyline points="740,88 740,165" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+    <polyline points="485,462 715,462 715,209" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+  </g>
+  <g fill="#333">
+    <circle cx="820" cy="187" r="3.5"/>
+    <circle cx="1025" cy="277" r="3.5"/>
+    <circle cx="1025" cy="340" r="3.5"/>
+    <circle cx="978" cy="277" r="3.5"/>
+    <circle cx="580" cy="88" r="3.5"/>
+    <circle cx="740" cy="88" r="3.5"/>
+  </g>
+
+  <!-- OBI ports to memory, outside the core -->
+  <line x1="5" y1="542" x2="1465" y2="542" stroke="#999" stroke-width="1"/>
+  <g font-size="11" fill="#555" text-anchor="middle">
+    <text x="700" y="537">core</text>
+    <text x="700" y="556">outside the core</text>
+  </g>
+  <g fill="none" stroke="#333" stroke-width="1.5">
+    <polyline points="70,484 70,640" marker-end="url(#arr)"/>
+    <polyline points="140,640 140,484" marker-end="url(#arr)"/>
+    <polyline points="1080,484 1080,640" marker-end="url(#arr)"/>
+    <polyline points="1150,640 1150,484" marker-end="url(#arr)"/>
+    <polyline points="1390,299 1390,440" marker-end="url(#arr)"/>
+    <polyline points="1415,484 1415,640" marker-end="url(#arr)"/>
+  </g>
+  <g font-size="11" fill="#333">
+    <text x="76" y="568">req, addr</text>
+    <text x="146" y="568">gnt</text>
+    <text x="146" y="584">rvalid, rdata, err</text>
+    <text x="1086" y="568">req, addr</text>
+    <text x="1086" y="584">we, be</text>
+    <text x="1086" y="600">wdata</text>
+    <text x="1156" y="568">gnt</text>
+    <text x="1156" y="584">rvalid, rdata, err</text>
+    <text x="1396" y="364">retiring</text>
+    <text x="1396" y="378">instruction</text>
+    <text x="1408" y="568" text-anchor="end">one record per</text>
+    <text x="1408" y="584" text-anchor="end">retired instruction</text>
+  </g>
+  <rect x="45" y="640" width="1130" height="44" rx="3" fill="#ffffff" stroke="#888" stroke-width="1.2"/>
+  <g fill="#111" text-anchor="middle">
+    <text x="610" y="667">memory</text>
+  </g>
+
+  <!-- wire labels -->
+  <g font-size="11" fill="#333">
+    <text x="111" y="380">request</text>
+    <text x="207" y="449">instruction</text>
+    <text x="331" y="380">stall</text>
+    <text x="441" y="236">register numbers</text>
+    <text x="441" y="380">register numbers</text>
+    <text x="492" y="302">immediate, PC</text>
+    <text x="830" y="137">store data</text>
+    <text x="1106" y="380">request</text>
+    <text x="1260" y="456">load data</text>
+    <text x="1150" y="334">result</text>
+    <text x="1280" y="83">rd number, value</text>
+    <text x="540" y="51">taken</text>
+    <text x="540" y="67">target</text>
+    <text x="936" y="456">data error</text>
+    <text x="540" y="499">halt</text>
+    <text x="780" y="422">forward from MEM</text>
+    <text x="746" y="122">forward from WB</text>
+    <text x="580" y="456">select</text>
+  </g>
+
+  <!-- blocks -->
+  <g fill="#eef0ff" stroke="#6b5fbf" stroke-width="1.2">
+    <rect x="45" y="247" width="120" height="60" rx="3"/>
+    <rect x="245" y="255" width="100" height="44" rx="3"/>
+    <rect x="45" y="440" width="120" height="44" rx="3"/>
+    <rect x="385" y="143" width="100" height="66" rx="3"/>
+    <rect x="385" y="255" width="100" height="44" rx="3"/>
+    <rect x="535" y="165" width="90" height="44" rx="3"/>
+    <rect x="385" y="440" width="100" height="44" rx="3"/>
+    <rect x="690" y="165" width="100" height="44" rx="3"/>
+    <rect x="850" y="165" width="110" height="44" rx="3"/>
+    <rect x="850" y="255" width="110" height="44" rx="3"/>
+    <rect x="850" y="330" width="110" height="44" rx="3"/>
+    <rect x="1055" y="255" width="120" height="44" rx="3"/>
+    <rect x="1055" y="440" width="120" height="44" rx="3"/>
+    <rect x="1290" y="255" width="120" height="44" rx="3"/>
+    <rect x="1375" y="440" width="80" height="44" rx="3"/>
+  </g>
+  <g fill="#111" text-anchor="middle">
+    <text x="105" y="274">fetch unit</text><text x="105" y="290" font-size="11">requests</text>
+    <text x="295" y="274">fetch unit</text><text x="295" y="290" font-size="11">two-entry buffer</text>
+    <text x="105" y="459">instr_obi</text><text x="105" y="475" font-size="11">OBI manager</text>
+    <text x="435" y="157" font-size="11">write port</text><text x="435" y="179">register file</text><text x="435" y="201" font-size="11">read ports</text>
+    <text x="435" y="282">decoder</text>
+    <text x="580" y="184">pass-through</text><text x="580" y="200" font-size="11">WB to ID</text>
+    <text x="435" y="467">hazard unit</text>
+    <text x="740" y="184">forwarding</text><text x="740" y="200">selectors</text>
+    <text x="905" y="184">branch</text><text x="905" y="200">comparator</text>
+    <text x="905" y="282">ALU</text>
+    <text x="905" y="357">fault check</text>
+    <text x="1115" y="274">load/store</text><text x="1115" y="290">alignment</text>
+    <text x="1115" y="459">data_obi</text><text x="1115" y="475" font-size="11">OBI manager</text>
+    <text x="1350" y="274">write-back</text><text x="1350" y="290">select</text>
+    <text x="1415" y="459">rvfi_o</text><text x="1415" y="475" font-size="11">retire report</text>
+  </g>
+</svg>

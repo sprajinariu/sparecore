@@ -2,11 +2,10 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Unit testbench of obi_mem_model. Two managers (one per port) issue random
-// word, halfword and byte accesses with up to MAXOUT outstanding requests,
-// hold every request until it is granted, and check each response against a
-// shadow array, in request order. Also checks the latency bounds of the mode
-// selected by +MEM_LAT, and that out-of-range accesses return err.
+// Unit testbench of obi_mem_model. Two managers (one per port) issue random word, halfword and byte accesses with up to
+// MAXOUT outstanding requests, hold every request until it is granted, and check each response against a shadow array,
+// in request order. Also checks the latency bounds of the mode selected by +MEM_LAT, and that out-of-range accesses
+// return err.
 `timescale 1ns / 1ps
 module tb_obi_mem_model;
 
@@ -32,7 +31,7 @@ module tb_obi_mem_model;
       .data_obi(data_obi)
   );
 
-  // ---------------------------------------------------------------- manager
+  // ----------------------------------------------------- manager -----------------------------------------------------
   // Per-port arrays; the interfaces are driven from m_*, read into s_*.
   logic        m_req   [2];
   logic [31:0] m_addr  [2];
@@ -235,7 +234,7 @@ module tb_obi_mem_model;
     end
   end
 
-  // ------------------------------------------------------------- sequencing
+  // --------------------------------------------------- sequencing ----------------------------------------------------
   function automatic op_t rand_op(input int p, input bit write_ok, input bit whole_range);
     op_t o;
     int  word;
@@ -302,8 +301,8 @@ module tb_obi_mem_model;
       end
     run_phase("reads whole range");
 
-    // Phase 3: edges of the range and out-of-range accesses. Both ports write
-    // the same value to the shared last word, so the cross-port order is moot.
+    // Phase 3: edges of the range and out-of-range accesses. Both ports write the same value to the shared last word,
+    // so the cross-port order is moot.
     for (int p = 0; p < 2; p++) begin
       o = '{addr: BASE + SIZE - 4, we: 1'b1, be: 4'b1111, wdata: 32'hCAFE_F00D};
       ops[p].push_back(o);
@@ -331,8 +330,8 @@ module tb_obi_mem_model;
 
     check("port 0 responses", 32'(n_resp[0]), 32'(2 * NOPS + 9));
     check("port 1 responses", 32'(n_resp[1]), 32'(2 * NOPS + 9));
-    // Fixed mode answers every request one cycle after its grant, so at most
-    // two requests overlap; random mode must reach the full MAXOUT.
+    // Fixed mode answers every request one cycle after its grant, so at most two requests overlap; random mode must
+    // reach the full MAXOUT.
     check("port 0 max outstanding", 32'(max_out[0]), (mem_lat == "random") ? 32'(MAXOUT) : 32'd2);
     check("port 1 max outstanding", 32'(max_out[1]), (mem_lat == "random") ? 32'(MAXOUT) : 32'd2);
     if (mem_lat == "random") begin

@@ -128,8 +128,8 @@ In Verilator, an initial block that wakes on `@(posedge clk)` runs in the same t
 
 | DUT | Pattern | Used in |
 |---|---|---|
-| Combinational (no clock) | `drv_*` feed the DUT inputs directly; drive, wait `#1`, check | `tb_rv_alu`, `tb_rv_branch_cmp`, `tb_rv_decoder`, `tb_rv_lsu_align` |
-| Clocked | `drv_*`, initialised at declaration, registered onto the DUT inputs by `always_ff @(posedge clk)`; advance with `tick` (`@(posedge clk); #1;`) | `tb_rv_regfile` |
+| Combinational (no clock) | `drv_*` feed the DUT inputs directly; drive, wait `#1`, check | `tb_rv_alu`, `tb_rv_branch_cmp`, `tb_rv_decoder`, `tb_rv_lsu_align`, `tb_sparecore_execute` |
+| Clocked | `drv_*`, initialised at declaration, registered onto the DUT inputs by `always_ff @(posedge clk)`; advance with `tick` (`@(posedge clk); #1;`) | `tb_rv_regfile`, `tb_sparecore_retire_report` |
 | Clocked, with other processes reacting to reset (memory model, monitors) | Reset released through a register too: `drv_rst_n` set in the initial block, `always_ff @(posedge clk) rst_n <= drv_rst_n;` | `tb_top` |
 | Clocked, `tb_obi_mem_model` | Reset driven directly by the initial block. Acceptable there because the first check waits two edges plus `#1`; new TBs should use the registered release above | `tb_obi_mem_model` |
 
@@ -149,6 +149,7 @@ In Verilator, an initial block that wakes on `@(posedge clk)` runs in the same t
 - Use the `drv_*` plus posedge-register pattern for clocked DUT inputs.
 - Use `$display` plus the `num_errors` counter for accumulated failures; `$fatal(1, ...)` at the end if any failed.
 - Verilator only.
+- Check a new testbench by planting bugs. Copy the module to a scratch directory, change one line at a time (a wrong select, a dropped condition, an off-by-one), build the testbench against the copy, and confirm it fails. Every mutation that still passes is a missing test case, or an equivalent change that is noted as such. Report the count: "caught 18 of 19".
 
 ### Running
 
@@ -173,6 +174,16 @@ Lives in `dv/`. Its job is end-to-end correctness on real programs.
 - The OBI memory model must support configurable latency, so the same program is run at several latencies.
 - Do not modify tests to hide core bugs. A custom test environment may only omit features the core legitimately lacks (for example S-mode probes); each exclusion is documented with its reason.
 - Use the same `drv_*` plus posedge-register pattern when the TB drives the DUT.
+
+### Checking a change that must not alter behaviour
+
+A rename, a restructuring or logic moved into a block must leave every run unchanged, cycle for cycle. Before the change, record a reference; after it, record again and compare:
+
+1. For each profile (`simple`, `stall`, `fwd`): `make sim-build CFG=<p>`, then run every program (`build/sw/*/*.elf`) with `py/run_tests.py` at `--mem-lat fixed` and at `--mem-lat random --seeds 5`, with `--trace-dir` and, for `stall` and `fwd`, `--pipe-dir`. Keep the `CYCLES` and result line of every log.
+2. Keep the reference outside the repo (the session scratch directory); it is several hundred MB.
+3. After the change, repeat into a second directory and compare: retire traces, pipe logs and the `CYCLES` lines must be identical (`diff -r`, `cmp`). Identical pipe logs show that every instruction was in the same stage in every cycle, not only that the results agree.
+
+Report the number of runs compared, for example "1,116 runs, traces, pipe logs and cycle counts identical".
 
 ### Checking results
 

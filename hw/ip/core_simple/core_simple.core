@@ -8,6 +8,7 @@ filesets:
       - sparecore:pkg:pkg
       - sparecore:ip:obi
       - sparecore:ip:rv_common
+      - sparecore:ip:core_common
     files:
       - rtl/sparecore_core_simple.sv
     file_type: systemVerilogSource

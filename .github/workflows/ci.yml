@@ -63,14 +63,12 @@ jobs:
       - name: make test-ip
         run: source tools/env.sh && make test-ip
 
-      - name: make test-smoke
-        run: source tools/env.sh && make test-smoke
-
-      - name: make test-isa
-        run: source tools/env.sh && make test-isa
-
-      - name: make test-isa MEM_LAT=random SEEDS=3
-        run: source tools/env.sh && make test-isa MEM_LAT=random SEEDS=3
+      # docs-check, the unit tests of the Python tools, and for each profile
+      # (simple, stall, fwd, one after the other: they share build/sw/) the
+      # program tests. The command list is the make target `ci`, so that CI and a
+      # local run are the same commands.
+      - name: make ci
+        run: source tools/env.sh && make ci
 
       - name: doctor negative test
         run: source tools/env.sh && tools/tests/doctor_negative.sh

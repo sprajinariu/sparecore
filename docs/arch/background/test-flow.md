@@ -30,7 +30,7 @@ The core is verified at several levels. Each level covers more than the one befo
 
 Spike is the RISC-V reference instruction-set simulator: it executes a program instruction by instruction, with no notion of clock cycles or pipeline. A difference between its log and the core's trace points at the first instruction the core got wrong.
 
-Two further levels are optional and not yet planned: random instruction streams compared against Spike, and riscv-formal, which proves properties of the core's retire report (RVFI, see [core-simple.md](core-simple.md) §3) for every instruction sequence up to a bounded number of cycles instead of running programs.
+Two further levels are optional and not yet planned: random instruction streams compared against Spike, and riscv-formal, which proves properties of the core's retire report (RVFI, see [core-simple.md](../core-simple.md) §3) for every instruction sequence up to a bounded number of cycles instead of running programs.
 
 This document describes the flow that runs programs on the core, which every level except the unit testbenches uses. A core in simulation has no screen, no operating system and no debugger. Testing it with real programs needs four things:
 
@@ -57,7 +57,7 @@ flowchart LR
     SIM --> TRACE["retire trace"]
 ```
 
-All the tools in this chain come from one prebuilt RISC-V cross toolchain, xPack `riscv-none-elf-gcc`, which `make setup` installs at a pinned version ([setup.md](../setup.md)). Each tool name carries the prefix `riscv-none-elf-`. `gcc` is a driver: it runs the assembler (`as`), which turns assembly text into machine code, and then the linker (`ld`), which joins the pieces and gives every instruction and variable its final address. `objcopy` and `nm` are small utilities from GNU binutils that read the finished ELF file: `objcopy` copies its bytes out in another format, `nm` lists its symbol names and addresses. The linker script `link.ld` is not a tool but a short text file written for this project (`sw/env/link.ld`) that tells the linker where memory is; section 2.2 describes it.
+All the tools in this chain come from one prebuilt RISC-V cross toolchain, xPack `riscv-none-elf-gcc`, which `make setup` installs at a pinned version ([setup.md](../../setup.md)). Each tool name carries the prefix `riscv-none-elf-`. `gcc` is a driver: it runs the assembler (`as`), which turns assembly text into machine code, and then the linker (`ld`), which joins the pieces and gives every instruction and variable its final address. `objcopy` and `nm` are small utilities from GNU binutils that read the finished ELF file: `objcopy` copies its bytes out in another format, `nm` lists its symbol names and addresses. The linker script `link.ld` is not a tool but a short text file written for this project (`sw/env/link.ld`) that tells the linker where memory is; section 2.2 describes it.
 
 ### 2.1 ELF: what the compiler produces
 
@@ -89,7 +89,7 @@ tohost:   .dword 0
 fromhost: .dword 0
 ```
 
-`li`, `la` and `j` are pseudo-instructions ([rv32i-isa.md](rv32i-isa.md) §2.2); `la` becomes two instructions, `auipc` and `addi`. `1:` is a local label and `1b` means "label `1`, searching backwards", so `j 1b` jumps to itself; `.align 6` moves to the next multiple of 2^6 = 64 bytes and `.dword 0` reserves one 8-byte zero. Linked with this project's linker script (section 2.2), the ELF contains:
+`li`, `la` and `j` are pseudo-instructions ([rv32i-isa.md](rv32i-isa.md) §2.2); `la` becomes two instructions, [`auipc`](rv32i-isa.md#u-type-instructions) and [`addi`](rv32i-isa.md#i-type-instructions). `1:` is a local label and `1b` means "label `1`, searching backwards", so `j 1b` jumps to itself; `.align 6` moves to the next multiple of 2^6 = 64 bytes and `.dword 0` reserves one 8-byte zero. Linked with this project's linker script (section 2.2), the ELF contains:
 
 | Section | Load address | Size (bytes) | Contents |
 |---|---|---|---|
@@ -173,7 +173,7 @@ The testbench does not need to understand the program. It watches the core's dat
 
 ### 2.5 This project's minimal environment
 
-The standard riscv-tests environment starts each test by configuring control and status registers (CSRs: special registers that control the processor itself), installs a trap handler (the routine that runs when an exception occurs), and reports the result with an `ecall` instruction whose handler writes `tohost`. The Phase 0 core has no CSRs and no exception handling, so the project supplies its own minimal environment in `sw/env/riscv_test.h`:
+The standard riscv-tests environment starts each test by configuring control and status registers (CSRs: special registers that control the processor itself), installs a trap handler (the routine that runs when an exception or interrupt occurs; [rv32i-isa.md](rv32i-isa.md) §2.4), and reports the result with an [`ecall`](rv32i-isa.md#i-type-instructions) instruction whose handler writes `tohost`. The Phase 0 core has no CSRs and no exception handling, so the project supplies its own minimal environment in `sw/env/riscv_test.h`:
 
 - Everything runs in machine mode. RISC-V defines privilege modes — machine (M), supervisor (S) and user (U) — of which only M, the most privileged, is mandatory. A core with only M-mode runs all code in it.
 - `RVTEST_CODE_BEGIN` places `_start` in `.text.init` and falls straight into the first test case: no CSR set-up, no trap handler.
@@ -203,7 +203,7 @@ The core reports each retired instruction on its `rvfi_o` output port, using the
 
 ## 3. Interface
 
-The program testbench is a simulation binary built by Verilator. It takes plusargs as input and produces one result line, an exit status and, optionally, a trace file.
+The program testbench is a simulation binary built by Verilator. It takes plusargs as input and produces one result line, an exit status and, optionally, a trace file and a pipe log.
 
 ### 3.1 Plusargs
 
@@ -214,13 +214,14 @@ A *plusarg* is a command-line option of a simulation binary, written `+NAME=valu
 | `+HEX=<file>` | Path | Required | Memory image from `objcopy -O verilog`, addresses relative to the RAM base `0x8000_0000` |
 | `+TOHOST=<addr>` | Hex, no `0x` prefix (e.g. `80000040`) | Required | Address of `tohost`, as printed by `nm` |
 | `+TRACE=<file>` | Path | No trace | Write the retire trace to this file |
+| `+PIPE=<file>` | Path | No pipe log | Write the stages of the pipeline in every cycle to this file (section 3.4). Profiles `stall` and `fwd` only; with `simple`, which has no stages, the run stops with an error. |
 | `+TIMEOUT=<n>` | Decimal cycle count | `1000000` | End the run as a timeout failure after n cycles |
 | `+MEM_LAT=<mode>` | `fixed` or `random` | `fixed` | Memory model latency. `fixed`: grant in the request cycle, response in the next cycle. `random`: grant delayed by 0–3 cycles, response 1–4 cycles after the grant. |
 | `+MEM_SEED=<n>` | Decimal | `1` | Seed for the random latencies |
 
 ### 3.2 Result lines
 
-Every run prints exactly one of these lines:
+Every run that ends normally prints exactly one of these lines, preceded by a line `CYCLES <n>` (see below):
 
 | Line | When | Exit status |
 |---|---|---|
@@ -230,6 +231,16 @@ Every run prints exactly one of these lines:
 | `TEST FAIL trap pc=<hex> insn=<hex>` | The core stopped on an instruction it cannot execute. `pc` and `insn` are that instruction's address and encoding. | Non-zero |
 
 `<hex>` is 8 lowercase hex digits without a prefix. The test runner checks results by line prefix, for example `TEST FAIL trap`.
+
+**The `CYCLES` line.** Just before the result line, the testbench prints `CYCLES <n>`, where n is the number of clock cycles from reset release up to and including the cycle in which the end of the run is seen. Cycle 0 is the first cycle after reset release, the one in which the first fetch request goes out. The end of the run is seen in different cycles:
+
+| Run ends with | n counts up to and including |
+|---|---|
+| `TEST PASS` or `TEST FAIL test <n>` | The cycle in which the store to `tohost` retires |
+| `TEST FAIL trap` | The cycle of the halt report, not the 16 cycles watched after it (section 5, rule 9) |
+| `TEST FAIL timeout` | The last cycle before the timeout, so n equals `+TIMEOUT` |
+
+The line is not a result line: a run still prints exactly one `TEST` line. A run that ends without a result line (rules 9 to 12 of section 5) prints no `CYCLES` line either. The runner compares n with an expected count only for the programs listed in a cycles file such as `sw/hazard/cycles.txt`, which has one line `<name> <profile> <cycles>` per program and build profile, and only at `MEM_LAT=fixed`. With random latency the count varies with the seed. A mismatch has the status `CYCLES`. How the expected counts are derived is in [core-pipeline.md](../core-pipeline.md) §5.6.
 
 ### 3.3 Trace line format
 
@@ -260,10 +271,48 @@ Example: the trace of the program in section 2.1.
 3 8000000c 0032a023 mem w 80000040 00000001
 ```
 
-Line 3 is the store to `tohost`, which ends the run, so the jump that follows never appears. For a load, the `mem` field shows the raw value read and the register field shows it after extension. A `lb x7, -1(x8)` at address `80000100` with `x8 = 80001001`, reading the byte `0x80`, gives:
+Line 3 is the store to `tohost`, which ends the run, so the jump that follows never appears. For a load, the `mem` field shows the raw value read and the register field shows it after extension. A [`lb x7, -1(x8)`](rv32i-isa.md#i-type-instructions) at address `80000100` with `x8 = 80001001`, reading the byte `0x80`, gives:
 
 ```text
 17 80000100 fff40383 x7=ffffff80 mem r 80001000 00000080
+```
+
+### 3.4 Pipe log format
+
+The *pipe log* records when each instruction was where, which the retire trace leaves out on purpose. It has one line per cycle and shows the instructions in the five stages of the pipeline core ([pipelining.md](pipelining.md) §2.1). The format is this project's own, made to be read by `py/pipeview.py`, which turns it into a table of instructions by cycles (section 7).
+
+```text
+<cycle> <IF> <ID> <EX> <MEM> <WB>
+```
+
+`<cycle>` counts from 0 as in section 3.2, so the last line of a run that ends with a result line has the number n − 1 of its `CYCLES <n>` line. Each stage is `-` if it holds no instruction, otherwise an entry:
+
+```text
+<number>:<pc>[!]
+```
+
+| Field | Format | Meaning |
+|---|---|---|
+| `<number>` | Decimal | Position of the instruction in the order of the fetch requests, counting from 0. It stays with the instruction in all stages. An address that is fetched again, as in a loop, gets a new number. |
+| `<pc>` | 8 hex digits | Address of the instruction |
+| `!` | | The instruction ends here: at the end of this cycle it is dropped. In WB, the mark means that the core stops on the instruction: this is the cycle of the [halt record](../core-pipeline.md#53-from-fault-to-halt). |
+
+An instruction is in IF from the first cycle of its fetch request until the cycle before it reaches ID. If memory is slow or ID is held, two instructions can be in IF at once. IF then has two entries, the older one first, separated by a comma without a space. The other stages hold at most one instruction. A wrong-path instruction is listed up to and including the cycle of the flush; its request may stay on the bus for longer ([fetch.md](../blocks/fetch.md) §5.2), but nothing waits for it any more.
+
+Example: a taken branch at `80000000` with the target `80000020` and the fastest memory. It is the table of [pipelining.md](pipelining.md) §4.4 up to cycle 4; the instructions fetched behind the target are left out.
+
+```text
+0 0:80000000 - - - -
+1 1:80000004 0:80000000 - - -
+2 2:80000008! 1:80000004! 0:80000000 - -
+3 3:80000020 - - 0:80000000 -
+4 - 3:80000020 - - 0:80000000
+```
+
+In cycle 2 the branch is in EX and flushes the two instructions behind it. With slow memory, a line with two instructions in IF looks like this:
+
+```text
+23 7:8000001c,8:80000020 - - - -
 ```
 
 ## 4. Behaviour
@@ -285,9 +334,9 @@ One run proceeds in six steps. Each step has a short name; the build files, the 
 4. **`run_sim`.** After reset, the core fetches its first instruction from `0x8000_0000` and executes the program. The testbench writes one trace line per retired instruction if `+TRACE` is given.
 5. **`end_sim`.** The first of these events ends the run:
    - the program writes to `tohost` → `TEST PASS` or `TEST FAIL test <n>`;
-   - the core stops on an instruction it cannot execute → `TEST FAIL trap ...`;
+   - the core stops on an instruction it cannot execute → `TEST FAIL trap ...`, after a check that nothing younger had an effect (section 5, rule 9);
    - `+TIMEOUT` cycles pass → `TEST FAIL timeout ...`.
-6. **`report`.** The testbench prints the result line, closes the trace file and exits with the matching status.
+6. **`report`.** The testbench prints the `CYCLES` line and the result line, closes the trace file and exits with the matching status.
 
 The result line itself carries no prefix, so that it keeps the exact form of section 3.
 
@@ -299,10 +348,11 @@ Example log of one run, ending in a failure (the first line comes from the `sw/`
 [load_mem] build/sw/smoke/fail.hex
 [run_sim] reset released, pc=80000000
 [end_sim] tohost write 00000007 at cycle 24
+CYCLES 25
 TEST FAIL test 3
 ```
 
-A failing run also makes Verilator print `%Fatal: tb_top.sv:...: Assertion failed in tb_top.report: tb_top: run failed`, `%Error: ... Verilog $stop` and `Aborting...` after the result line, and a passing run prints a one-line `- tb_top.sv:...: Verilog $finish` notice. This is how Verilator reports the testbench's own `$fatal` and `$finish` (exit status 1 on failure), not a core assertion; the runner reads only the `TEST` line.
+A failing run also makes Verilator print `%Fatal: tb_top.sv:...: Assertion failed in tb_top.report: tb_top: run failed`, `%Error: ... Verilog $stop` and `Aborting...` after the result line, and a passing run prints a one-line `- tb_top.sv:...: Verilog $finish` notice. This is how Verilator reports the testbench's own `$fatal` and `$finish` (exit status 1 on failure), not a core assertion; the runner reads only the `CYCLES` and `TEST` lines.
 
 Worked example: a program sets `gp = 3` and executes `RVTEST_FAIL`. The store writes `7` to `tohost`; the testbench sees the write on the data port, prints `TEST FAIL test 3` and exits with a non-zero status.
 
@@ -313,9 +363,13 @@ Worked example: a program sets `gp = 3` and executes `RVTEST_FAIL`. The store wr
 3. A program reports its result by writing `tohost` once. The testbench detects the write when memory accepts it on the data port. It ends the run once that store has retired, so the store is the last line of the trace.
 4. The value `1` means pass; any other value v is a failure, reported as test case v >> 1. Only odd values come from `RVTEST_FAIL`; for an even value the reported number is meaningless.
 5. A core halt (`TEST FAIL trap`) or a timeout is a failure, whatever `tohost` holds.
-6. Every run prints exactly one result line, in the exact format of section 3.2. The exit status is 0 only for `TEST PASS`.
+6. Every run prints exactly one result line, in the exact format of section 3.2. The exit status is 0 only for `TEST PASS`. The exception is a run that breaks rule 9, 10, 11 or 12.
 7. The trace has one line per retired instruction, in program order. An instruction that stops the core does not retire and has no trace line; its address and encoding appear in the `TEST FAIL trap` line instead.
 8. The test environment omits only features the core lacks. A test is excluded only for a missing feature, with the reason and the phase that adds it.
+9. A core halt must be precise: no instruction younger than the halting one may access data memory. The result line cannot show this, because a core could let a younger store through and still report the halt correctly. The testbench therefore counts. In the cycle of the halt report, the number of data requests granted so far must equal the number of loads and stores retired; it is one higher if the core halts on an error response, because the access that failed was granted but did not retire. For the next 16 cycles there must be no further grant and no further retire report. Only then does the testbench print `TEST FAIL trap`; the cycle in its `[end_sim]` line is that of the halt report. A violation ends the run with `data access younger than the halting instruction` and without a result line, which the runner reports as `ERROR`.
+10. Retire reports come in program order. On every report, the halt record included, `pc_rdata` equals the `pc_wdata` of the report before (the first one equals the reset address) and `order` counts up from 0 without a gap. The `order` number alone cannot show a lost or repeated instruction, because the core counts it itself; the chain of addresses can. A violation ends the run with `retired out of program order` and without a result line, which the runner reports as `ERROR`.
+11. Every retired instruction reports the operand values that the program order gives it. The testbench keeps its own copy of the registers, all 0 at reset like those of the core, and writes it from the `rd` fields of each retire report. On the next reports, `rs1_rdata` and `rs2_rdata` must equal the copy's values of the registers `rs1_addr` and `rs2_addr`, which is 0 for address 0. The comparison comes before the report's own `rd` is written. The halt record is not checked, because its operand fields are always 0. The check finds an operand that a pipeline took from the wrong place even if the program's result does not depend on it. A violation ends the run with `operand differs from the last value written` and without a result line, which the runner reports as `ERROR`.
+12. On both OBI ports, a request that has not been granted stays on the bus, with the same `addr`, `we`, `be` and `wdata`, until it is granted ([obi.md](obi.md), rule 1). Each port has a checker, `dv/sv/obi_req_check.sv`, for every profile. It is off while reset is active: in reset the cores already hold `req` high with `BOOT_ADDR`, and memory does not grant. A violation ends the run with `Assertion failed ... obi_req_check` and without a result line, which the runner reports as `ERROR`.
 
 ## 6. Comparison with alternatives
 
@@ -343,7 +397,11 @@ For debugging, the trace and the waveform answer different questions. The trace 
 | `sw/smoke/*.S` | Smoke programs, one per way a run can end |
 | `sw/isa/exclusions.txt` | Excluded riscv-tests, with reasons |
 | `dv/sv/tb_top.sv` | The program testbench |
-| `py/run_tests.py` | The runner: converts each ELF, runs the simulator, checks the result line, prints a summary table |
+| `sw/hazard/*.S`, `expected.txt`, `cycles.txt` | Hazard programs of the pipelined core, their expected result lines and their expected cycle counts |
+| `py/run_tests.py` | The runner: converts each ELF, runs the simulator, checks the result line and, where listed, the cycle count, prints a summary table |
+| `py/pipeview.py` | Turns a pipe log (section 3.4) into a table of instructions by cycles |
+| `py/check_pipe.py` | Compares the pipe logs of a set of runs with their retire traces (`make test-pipe-numbering`) |
+| `dv/sv/obi_req_check.sv` | The check of rule 12, one instance per OBI port of the testbench |
 
 The smoke programs check that each ending of a run is reported correctly, so a broken testbench cannot report a false pass:
 
@@ -361,8 +419,14 @@ The smoke programs check that each ending of a run is reported correctly, so a b
 Make targets:
 
 - `make test-smoke` — run the smoke programs.
+- `make test-hazard` — run the hazard programs of [core-pipeline.md](../core-pipeline.md) §5.6; at `MEM_LAT=fixed` also check each cycle count listed for `CFG` in `sw/hazard/cycles.txt`. `CFG` must be one profile name.
 - `make test-isa` — run riscv-tests `rv32ui`. `make test-isa MEM_LAT=random SEEDS=3` repeats every test with random memory latency and three seeds.
-- `make run TEST=<name>` — run one test with the trace on; the trace is `build/trace/<suite>/<name>.trace`, for example `build/trace/rv32ui/add.trace`. A name that exists in more than one suite is an error; give the suite as well (`TEST=rv32ui/add`). Read the trace next to the disassembly (`riscv-none-elf-objdump -d` of the ELF) to follow the program instruction by instruction.
+- `make run TEST=<name>` — run one test with the trace on; the trace is `build/trace/<profile>/<suite>/<name>.trace`, for example `build/trace/fwd/rv32ui/add.trace`. A name that exists in more than one suite is an error; give the suite as well (`TEST=rv32ui/add`). Read the trace next to the disassembly (`riscv-none-elf-objdump -d` of the ELF) to follow the program instruction by instruction.
+- `make pipeview TEST=<name> CFG=<stall|fwd>` — run one test and show the run as a pipeline table like those of [pipelining.md](pipelining.md), with the disassembly from the ELF. The table is written to `build/pipeview/<profile>/<suite>/<name>.md` and, if it has at most 40 cycles and 40 rows, also printed. It shows the whole run up to 200 cycles; `CYCLES=<from>:<to>` selects other cycles, both ends included, and is checked before anything is built. If the program does not give its expected result, the table is still written and printed, and the target then exits with an error. Instructions dropped in IF or ID are marked `(flushed)`, those dropped in EX or MEM behind an access with an error response `(discarded)`. With `MEM_LAT=random` there is one table per seed.
+- `make test-trace-eq CFG=<stall|fwd>` — check that a pipeline profile gives the same retire traces as the simple core. It runs `rv32ui` and the hazard programs, except those that halt, first on `simple` and then on `CFG`, and compares the two sets of traces with `diff`. Any difference fails, and so does a run that leaves no trace. Each call writes into a new directory, `build/trace-eq/<date>-<time>/`, so traces of earlier runs cannot affect the result. The old directories stay until you delete them; nothing else uses them.
+- `make test-pipe-numbering CFG=<stall|fwd>` — check the numbering of the instructions in the pipe log. The testbench numbers the instructions in IF itself, and a wrong numbering would still give a table that looks right. The target runs every hazard program, with the fastest memory and with `MEM_LAT=random` and three seeds, and `py/check_pipe.py` compares each pipe log with the retire trace of the same run: the rows that reach WB have the PCs of the trace lines in the same order, a run that ends in a halt record has one row with the halt cell, and the last cycle in which a row is in WB is `CYCLES` − 1. Each call writes into a new directory, `build/pipe-check/<date>-<time>/`.
+- `make test-py` — run the unit tests of the Python tools, `py/tests/`, which use hand-written logs and need no simulator.
+- `make ci` — what CI runs after `make lint` and `make test-ip`: `make docs-check`, `make test-py`, and for each profile `make ci-profile CFG=<profile>`. That target runs `test-smoke`, `test-hazard` and `test-isa` at the fastest memory, `test-isa` with `MEM_LAT=random SEEDS=3`, `test-smoke` with `MEM_LAT=random SEEDS=3`, `test-hazard` with `MEM_LAT=random SEEDS=10` (the program `fwd_held` needs the seeds to reach all its cases), and for `stall` and `fwd` also `test-trace-eq` (fixed, and `MEM_LAT=random SEEDS=3`) and `test-pipe-numbering`. The profiles share `build/sw/`, so they run one after the other, never at the same time.
 
 ## 8. References
 
@@ -371,4 +435,4 @@ Make targets:
 - GNU binutils documentation: `ld` (linker scripts), `objcopy`, `nm`.
 - riscv-formal: RVFI (RISC-V Formal Interface) specification.
 - Spike (riscv-isa-sim): README, HTIF and the commit log.
-- This project: [rv32i-isa.md](rv32i-isa.md), [obi.md](obi.md), [core-simple.md](core-simple.md).
+- This project: [rv32i-isa.md](rv32i-isa.md), [obi.md](obi.md), [core-simple.md](../core-simple.md).

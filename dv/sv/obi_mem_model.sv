@@ -2,22 +2,23 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Simulation-only memory with two OBI subordinate ports (instruction and
-// data) over one shared byte array. Not synthesizable.
+// Simulation-only memory with two OBI subordinate ports (instruction and data) over one shared byte array. Not
+// synthesizable.
 //
 // Plusargs:
-//   +HEX=<file>        byte image from objcopy -O verilog, addresses are byte
-//                      offsets from BASE (optional: no file means zero memory)
-//   +MEM_LAT=fixed     gnt in the request cycle, rvalid one cycle after the
-//                      grant (default)
-//   +MEM_LAT=random    grant delayed 0-3 cycles, response 1-4 cycles after the
-//                      grant, never before the previous response of the port
+//   +HEX=<file>        byte image from objcopy -O verilog, addresses are byte offsets from BASE (optional: no file
+//                      means zero memory)
+//   +MEM_LAT=fixed     gnt in the request cycle, rvalid one cycle after the grant (default)
+//   +MEM_LAT=random    grant delayed 0-3 cycles, response 1-4 cycles after the grant, never before the previous
+//                      response of the port
 //   +MEM_SEED=<n>      seed of all random choices (default 1)
 //
-// Addressing: the word at (addr - BASE) with addr[1:0] ignored. Reads return
-// the whole word, writes update the bytes whose be bit is set. An address
-// outside [BASE, BASE + SIZE) is answered with err = 1, rdata = 0, no write.
-// Outside a response cycle rdata and err are 0.
+// Addressing: the word at (addr - BASE) with addr[1:0] ignored. Reads return the whole word, writes update the bytes
+// whose be bit is set. An address outside [BASE, BASE + SIZE) is answered with err = 1, rdata = 0, no write. Outside a
+// response cycle rdata and err are 0. The hazard program fault_held (sw/hazard/fault_held.S) relies on rdata being 0
+// there: the core then computes the misaligned address 0 + 2 from the operand that has not arrived, and the program
+// checks that the core does not halt on it. With another value, the address could happen to be aligned and the test
+// would check nothing.
 module obi_mem_model
   import sparecore_pkg::*;
 #(

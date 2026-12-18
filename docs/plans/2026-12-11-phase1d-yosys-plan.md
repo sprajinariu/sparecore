@@ -16,9 +16,9 @@
 
 | Concept | Where it is taught |
 |---|---|
-| Logic synthesis to generic cells | `docs/arch/synthesis.md` |
-| Cell count and logic depth as cost indicators, and their limits (no technology, timing or area) | `docs/arch/synthesis.md` |
-| Rules simulation does not enforce: latches, combinational loops, multiple drivers | `docs/arch/synthesis.md` |
+| Logic synthesis to generic cells | `docs/arch/background/synthesis.md` |
+| Cell count and logic depth as cost indicators, and their limits (no technology, timing or area) | `docs/arch/background/synthesis.md` |
+| Rules simulation does not enforce: latches, combinational loops, multiple drivers | `docs/arch/background/synthesis.md` |
 
 ## Global Constraints
 
@@ -40,7 +40,7 @@
 
 ### Task 1: Re-read main, concept doc — checkpoint
 
-**Files:** Create `docs/arch/synthesis.md` (background template); modify `docs/arch/README.md`.
+**Files:** Create `docs/arch/background/synthesis.md` (background template); modify `docs/arch/README.md`.
 
 - [ ] **Step 1: Re-read `main`.** Branch `feat/phase1d-yosys`. Confirm both lint tops exist and `make lint` passes; confirm profile names. Stop and report if not.
 - [ ] **Step 2: Write `synthesis.md`**: what synthesis does (RTL → generic gates and flip-flops), what Yosys's generic `synth` gives, what a cell count and a logic depth mean and what they do not (no library, no wire delays, no µm²); latches, loops and multiple drivers, each with a three-line SV example and what the check prints; how this project uses it (cost column, CI check). §7 ends with `make synth CFG=fwd` and how to read the report.
@@ -72,7 +72,7 @@
 - [ ] **Step 1: Write `test_synth.py`**: from a captured Yosys `stat` / `ltp` log fixture: `test_cells_total`, `test_summary_has_modules` (the pipeline fixture lists `sparecore_fetch`, `sparecore_hazard`, `rv_regfile`, `rv_alu` separately), `test_logic_depth`, `test_latch_detected` (a fixture containing a `$dlatch` cell → reported as failure).
 - [ ] **Step 2: Write `synth_negative.sh`**: runs `py/synth.py` on `latch.sv` → non-zero, output contains `latch`; on `loop.sv` → non-zero, output contains `loop`.
 - [ ] **Step 3: Run** both → fail (script missing).
-- [ ] **Step 4: Implement `py/synth.py`**: Yosys script: read with slang (packages from `hw/pkg`, `obi_if.sv`, `rv_common`, the core, the wrapper), `hierarchy -top`, `proc`, latch check, `synth -top <top>` (hierarchical), `check -assert`, `stat` (per module), then `flatten; ltp -noff`. Parse into `report.txt` and `summary.json`.
+- [ ] **Step 4: Implement `py/synth.py`**: Yosys script: read with slang (packages from `hw/pkg`, `obi_if.sv`, `rv_common`, `core_common`, the core, the wrapper), `hierarchy -top`, `proc`, latch check, `synth -top <top>` (hierarchical), `check -assert`, `stat` (per module), then `flatten; ltp -noff`. Parse into `report.txt` and `summary.json`.
 - [ ] **Step 5: Run** unit tests and `synth_negative.sh` → pass. `make synth CFG=all` → three clean reports; `fwd` has more cells than `stall` and a hazard-unit/forwarding delta visible in `cells_by_module`.
 - [ ] **Step 6: Commit** `git commit -m "Add Yosys synthesis check with cell and depth report"`.
 
@@ -80,7 +80,7 @@
 
 ### Task 4: CI and completion
 
-- [ ] **Step 1: CI**: `make synth CFG=all` and `tools/tests/synth_negative.sh`; the toolchain cache covers the new download (key already hashes `versions.env` and `install-pinned.sh`).
+- [ ] **Step 1: CI**: the CI command list lives in the Makefile targets `ci` and `ci-profile`, and CI runs `make ci`. Extend `ci` with `make synth CFG=all` and `tools/tests/synth_negative.sh`, not `ci.yml`; the toolchain cache covers the new download (key already hashes `versions.env` and `install-pinned.sh`).
 - [ ] **Step 2: Docs**: `CLAUDE.md` make-target table, `make help`, roadmap row (1d done), `docs/arch/core-pipeline.md` §7 gets the measured cell counts and depths of `stall` vs `fwd` with the command that produced them.
 - [ ] **Step 3: Full local run**: `make doctor lint synth CFG=all` → all pass.
 - [ ] **Step 4: Squash** (message names the concept: synthesis as a cost indicator and synthesizability check), push and open the PR after the author agrees.

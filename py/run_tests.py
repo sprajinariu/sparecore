@@ -5,7 +5,7 @@
 
 """Test runner: runs ELF programs on the program testbench and checks results.
 
-Steps 2 to 6 of docs/arch/test-flow.md section 4 (extract, load_mem, run_sim, end_sim, report). For each ELF:
+Steps 2 to 6 of docs/arch/background/test-flow.md section 4 (extract, load_mem, run_sim, end_sim, report). For each ELF:
 
   extract   objcopy writes the hex memory image next to the ELF (addresses
             relative to the RAM base); nm gives the address of tohost.
@@ -15,23 +15,37 @@ Steps 2 to 6 of docs/arch/test-flow.md section 4 (extract, load_mem, run_sim, en
   end-of-run statistics. The runner then compares the result line with the
   expected result.
 
+With --cycles the runner also checks the cycle count of a run: the testbench
+prints a line 'CYCLES <n>' just before the result line (test-flow.md section
+3.2), and a test listed in the cycles file for the profile of --cfg must print
+exactly that number. The check applies only at --mem-lat fixed, where the count
+is the same in every run, and only to a run whose result line is as expected.
+
 Prints a summary table and exits non-zero if any run does not match. A test
 is named <suite>/<name> after the ELF's directory and file name, for example
 rv32ui/add for build/sw/rv32ui/add.elf; its log is written next to the ELF and
-its trace to <trace-dir>/<suite>/<name>.trace.
+its trace to <trace-dir>/<suite>/<name>.trace, its pipe log to
+<pipe-dir>/<suite>/<name>.pipe. With several seeds <name> is <name>.s<seed>.
 
 Usage:
   run_tests.py --sim <binary> --elf <glob> [--elf <glob> ...]
-               [--expect <file> ...] [--mem-lat fixed|random] [--seeds N]
-               [--jobs N] [--trace-dir DIR] [--timeout CYCLES] [--single]
+               [--expect <file> ...] [--cfg simple|stall|fwd]
+               [--cycles <file>] [--mem-lat fixed|random] [--seeds N]
+               [--jobs N] [--trace-dir DIR] [--pipe-dir DIR]
+               [--timeout CYCLES] [--single]
 
   --sim        program testbench binary (make sim-build builds it)
   --elf        ELF file or glob; repeatable
   --expect     expectation file (format below); repeatable
+  --cfg        build profile of the simulator binary; selects the entries
+               of the cycles file
+  --cycles     cycles file (format below); needs --cfg
   --mem-lat    memory latency model of the testbench, default fixed
   --seeds      run each test with memory seeds 1..N, default 1
   --jobs       simulator runs in parallel, default the number of CPUs
   --trace-dir  write a retire trace per run under this directory
+  --pipe-dir   write a pipe log per run under this directory, the input of
+               py/pipeview.py; pipeline profiles only
   --timeout    cycles before a run ends as TEST FAIL timeout (the
                testbench's default if omitted)
   --single     the patterns must match exactly one ELF; its log is printed
@@ -40,9 +54,17 @@ An expectation file has one line per test, '<name> <expected result prefix>',
 for example 'fail TEST FAIL test 3'; '#' starts a comment. A test without an
 expectation is expected to print TEST PASS.
 
+A cycles file has one line per test and profile, '<name> <profile> <cycles>',
+for example 'load_store stall 24'; '#' starts a comment. A test without an
+entry for the profile is not checked. A run whose count differs, or that prints
+no CYCLES line, has status CYCLES and the expected and actual count in the
+result column.
+
 Errors that make the run exit non-zero before any test runs: an --elf pattern
 that matches no file; an expectation with no matching ELF (not checked with
---single, which picks one ELF out of several suites); with --single, patterns
+--single, which picks one ELF out of several suites); a cycles entry with no
+matching ELF (same exception) or with an unknown profile, a malformed cycles
+file, --cycles without --cfg; with --single, patterns
 that match more than one ELF. An ELF whose extract step fails (objcopy or nm
 fails, or no tohost symbol) is an ERROR row; the other tests still run.
 """
@@ -60,6 +82,8 @@ RISCV_PREFIX = os.environ.get("RISCV_PREFIX", "riscv-none-elf-")
 MEM_BASE = 0x80000000
 DEFAULT_EXPECT = "TEST PASS"
 RESULT_PREFIXES = ("TEST PASS", "TEST FAIL")
+CYCLES_PREFIX = "CYCLES "
+PROFILES = ("simple", "stall", "fwd")
 SIM_WALL_TIMEOUT = 600  # seconds; a guard only, +TIMEOUT ends hung programs
 
 
@@ -75,8 +99,10 @@ class Run:
     tohost: str
     seed: int
     expect: str
+    cycles: int | None  # expected cycle count, None if not checked
     log: Path
     trace: Path | None
+    pipe: Path | None
     result: str = ""
     status: str = ""
     output: str = ""
@@ -115,6 +141,20 @@ def test_name(elf: Path) -> str:
     return f"{elf.parent.name}/{elf.stem}"
 
 
+def run_tag(elf: Path, seed: int, seeds: int) -> str:
+    """File name, without suffix, of what one of the runs 1..seeds writes."""
+    return elf.stem if seeds == 1 else f"{elf.stem}.s{seed}"
+
+
+def output_path(directory: str | None, elf: Path, tag: str, suffix: str) -> Path | None:
+    """<directory>/<suite>/<tag><suffix>, None without a directory."""
+    if not directory:
+        return None
+    path = Path(directory) / elf.parent.name / f"{tag}{suffix}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def read_expectations(files: list[str]) -> dict[str, str]:
     expect = {}
     for f in files:
@@ -127,6 +167,30 @@ def read_expectations(files: list[str]) -> dict[str, str]:
                 raise ValueError(f"{f}: no expected result for '{name}'")
             expect[name] = prefix.strip()
     return expect
+
+
+def read_cycles(files: list[str]) -> dict[tuple[str, str], int]:
+    """Cycles files: {(name, profile): cycles} of every entry.
+
+    Every entry is checked here, also those of other profiles than cfg: the
+    profile must be known and the line well formed."""
+    entries = {}
+    for f in files:
+        for n, line in enumerate(Path(f).read_text().splitlines(), 1):
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            fields = line.split()
+            if len(fields) != 3 or not fields[2].isdigit():
+                raise ValueError(f"{f}:{n}: expected '<name> <profile> <cycles>'")
+            name, profile, count = fields[0], fields[1], int(fields[2])
+            if profile not in PROFILES:
+                raise ValueError(f"{f}:{n}: unknown profile '{profile}' "
+                                 f"(use {', '.join(PROFILES)})")
+            if (name, profile) in entries:
+                raise ValueError(f"{f}:{n}: '{name} {profile}' listed twice")
+            entries[(name, profile)] = count
+    return entries
 
 
 def matches(result: str, expect: str) -> bool:
@@ -143,6 +207,8 @@ def run_one(sim: str, mem_lat: str, timeout: int | None, run: Run) -> Run:
            f"+MEM_LAT={mem_lat}", f"+MEM_SEED={run.seed}"]
     if run.trace is not None:
         cmd.append(f"+TRACE={run.trace}")
+    if run.pipe is not None:
+        cmd.append(f"+PIPE={run.pipe}")
     if timeout is not None:
         cmd.append(f"+TIMEOUT={timeout}")
     try:
@@ -155,6 +221,8 @@ def run_one(sim: str, mem_lat: str, timeout: int | None, run: Run) -> Run:
         run.output, code = out, None
     run.log.write_text(run.output)
 
+    counts = [l.strip()[len(CYCLES_PREFIX):] for l in run.output.splitlines()
+              if l.strip().startswith(CYCLES_PREFIX)]
     results = [l.strip() for l in run.output.splitlines()
                if l.strip().startswith(RESULT_PREFIXES)]
     if code is None:
@@ -170,6 +238,11 @@ def run_one(sim: str, mem_lat: str, timeout: int | None, run: Run) -> Run:
             run.result += f" (exit {code})"
         else:
             run.status = "ok" if matches(run.result, run.expect) else "MISMATCH"
+        if run.status == "ok" and run.cycles is not None:
+            got = counts[0] if len(counts) == 1 and counts[0].isdigit() else None
+            if got is None or int(got) != run.cycles:
+                run.status = "CYCLES"
+                run.result += f" (cycles expected {run.cycles}, got {got or 'none'})"
     return run
 
 
@@ -181,11 +254,16 @@ def main() -> int:
                     help="ELF file or glob (repeatable)")
     ap.add_argument("--expect", action="append", default=[],
                     help="expectation file (repeatable)")
+    ap.add_argument("--cfg", choices=PROFILES,
+                    help="build profile of the simulator binary")
+    ap.add_argument("--cycles", action="append", default=[],
+                    help="cycles file (repeatable); needs --cfg")
     ap.add_argument("--mem-lat", choices=["fixed", "random"], default="fixed")
     ap.add_argument("--seeds", type=int, default=1,
                     help="run each test with seeds 1..N")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--trace-dir", help="write a retire trace per run here")
+    ap.add_argument("--pipe-dir", help="write a pipe log per run here")
     ap.add_argument("--timeout", type=int,
                     help="cycles before a timeout (testbench default if omitted)")
     ap.add_argument("--single", action="store_true",
@@ -205,17 +283,26 @@ def main() -> int:
                       + ", ".join(test_name(e) for e in elfs)
                       + "; name the suite, e.g. TEST=" + test_name(elfs[0]))
     expect = read_expectations(args.expect)
+    cycles = {}
+    if args.cycles and not args.cfg:
+        errors.append("--cycles needs --cfg")
+    else:
+        try:
+            cycles = read_cycles(args.cycles)
+        except (ValueError, OSError) as e:
+            errors.append(str(e))
     if not args.single:
         stems = {e.stem for e in elfs}
         errors += [f"expectation for '{n}' matches no ELF"
                    for n in sorted(expect) if n not in stems]
+        errors += [f"cycles entry for '{n}' matches no ELF"
+                   for n in sorted({n for n, _ in cycles}) if n not in stems]
     if not os.access(args.sim, os.X_OK):
         errors.append(f"simulator '{args.sim}' not found (make sim-build)")
     if errors:
         for e in errors:
             print(f"run_tests: error: {e}", file=sys.stderr)
         return 2
-    trace_dir = Path(args.trace_dir) if args.trace_dir else None
 
     runs = []
     for elf in elfs:
@@ -226,15 +313,15 @@ def main() -> int:
         except ExtractError as e:
             err = str(e)
         for seed in range(1, args.seeds + 1):
-            tag = elf.stem if args.seeds == 1 else f"{elf.stem}.s{seed}"
-            trace = None
-            if trace_dir is not None:
-                trace = trace_dir / elf.parent.name / f"{tag}.trace"
-                trace.parent.mkdir(parents=True, exist_ok=True)
+            tag = run_tag(elf, seed, args.seeds)
             run = Run(
                 name=name, elf=elf, hex=hex_path, tohost=tohost, seed=seed,
                 expect=expect.get(elf.stem, DEFAULT_EXPECT),
-                log=elf.with_name(f"{tag}.log"), trace=trace)
+                cycles=(cycles.get((elf.stem, args.cfg))
+                        if args.mem_lat == "fixed" else None),
+                log=elf.with_name(f"{tag}.log"),
+                trace=output_path(args.trace_dir, elf, tag, ".trace"),
+                pipe=output_path(args.pipe_dir, elf, tag, ".pipe"))
             if err:
                 run.status, run.output = "ERROR", err + "\n"
                 run.result = "(extract failed)"
@@ -268,8 +355,8 @@ def main() -> int:
         print(f"  {r.status}: {r.name} seed {r.seed}, log {r.log}")
         if r.hex is None:  # extract failed: show the tool's message
             print(f"    {r.output.strip()}")
-    if trace_dir is not None:
-        print(f"traces in {trace_dir}")
+    if args.trace_dir:
+        print(f"traces in {args.trace_dir}")
     return 1 if bad else 0
 
 

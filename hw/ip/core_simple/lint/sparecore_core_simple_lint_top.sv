@@ -2,10 +2,9 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Lint-only top for sparecore_core_simple: the core with its two OBI
-// interfaces brought out as plain ports. Linting the core on its own leaves
-// the subordinate-driven interface signals (gnt, rvalid, rdata, err) without a
-// driver; here they are driven from top-level inputs, as a real system would.
+// Lint-only top for sparecore_core_simple: the core with its two OBI interfaces brought out as plain ports. Linting the
+// core on its own leaves the subordinate-driven interface signals (gnt, rvalid, rdata, err) without a driver; here they
+// are driven from top-level inputs, as a real system would.
 module sparecore_core_simple_lint_top (
     input logic clk_i,
     input logic rst_ni,

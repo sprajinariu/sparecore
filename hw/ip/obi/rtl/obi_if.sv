@@ -2,8 +2,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// OBI bus bundle (signals as in docs/arch/obi.md section 3).
-// Directions are from the manager (core) side.
+// OBI bus bundle (signals as in docs/arch/background/obi.md section 3). Directions are from the manager (core) side.
 interface obi_if (
     input logic clk_i,
     input logic rst_ni

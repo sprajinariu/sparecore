@@ -1,0 +1,71 @@
+CAPI=2:
+name: sparecore:core:pipeline:0.1.0
+description: 5-stage in-order RV32I pipeline core
+
+filesets:
+  rtl:
+    depend:
+      - sparecore:pkg:pkg
+      - sparecore:ip:obi
+      - sparecore:ip:rv_common
+      - sparecore:ip:core_common
+    files:
+      - rtl/sparecore_pipe_pkg.sv
+      - rtl/sparecore_hazard.sv
+      - rtl/sparecore_fetch.sv
+      - rtl/sparecore_core_pipeline.sv
+    file_type: systemVerilogSource
+  # The OBI memory model comes from the default target of sparecore:dv:dv, which
+  # holds nothing but the model. The program testbench in the same file may
+  # therefore depend on this core without creating a dependency cycle.
+  tb_fetch:
+    depend:
+      - sparecore:dv:dv
+    files: [tb/tb_sparecore_fetch.sv]
+    file_type: systemVerilogSource
+  tb_hazard:
+    files: [tb/tb_sparecore_hazard.sv]
+    file_type: systemVerilogSource
+
+parameters:
+  MEM_LAT:
+    datatype: str
+    paramtype: plusarg
+    description: "Memory latency mode, fixed or random"
+  MEM_SEED:
+    datatype: int
+    paramtype: plusarg
+    description: "Seed for the random memory latencies and the random stimulus"
+
+# make test-ip passes --MEM_SEED to every sim_* target of this file, so each of
+# them must list the parameter.
+targets:
+  default:
+    filesets: [rtl]
+  sim_sparecore_fetch:
+    default_tool: verilator
+    filesets: [rtl, tb_fetch]
+    toplevel: tb_sparecore_fetch
+    parameters: [MEM_LAT=random, MEM_SEED]
+    tools:
+      verilator:
+        mode: cc
+        verilator_options: ["--binary", "--timing", "--timescale", "1ns/1ps", "-Wno-TIMESCALEMOD", "-Wno-lint", "-Wno-style"]
+  sim_sparecore_hazard:
+    default_tool: verilator
+    filesets: [rtl, tb_hazard]
+    toplevel: tb_sparecore_hazard
+    parameters: [MEM_SEED]
+    tools:
+      verilator:
+        mode: cc
+        verilator_options: ["--binary", "--timing", "--timescale", "1ns/1ps", "-Wno-TIMESCALEMOD", "-Wno-lint", "-Wno-style"]
+  sim_sparecore_fetch_fixed:
+    default_tool: verilator
+    filesets: [rtl, tb_fetch]
+    toplevel: tb_sparecore_fetch
+    parameters: [MEM_LAT=fixed, MEM_SEED]
+    tools:
+      verilator:
+        mode: cc
+        verilator_options: ["--binary", "--timing", "--timescale", "1ns/1ps", "-Wno-TIMESCALEMOD", "-Wno-lint", "-Wno-style"]

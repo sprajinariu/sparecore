@@ -7,11 +7,16 @@ description: Use when writing or editing documentation in docs/arch/ (background
 
 ## Overview
 
-The reader is an experienced digital designer who is new to processors. Documents teach concepts first and only then describe this project's design. Specs that bury the concept under implementation detail are the failure this skill exists to prevent. `docs/arch/obi.md` is the approved sample of tone and figures; read it before writing a doc.
+The reader is an experienced digital designer who is new to processors. Documents teach concepts first and only then describe this project's design. Specs that bury the concept under implementation detail are the failure this skill exists to prevent. `docs/arch/background/obi.md` is the approved sample of tone and figures; read it before writing a doc.
 
 ## Where docs go
 
-- `docs/arch/`: reference docs, of two kinds (below). `docs/arch/README.md` is the reading path: every doc in recommended learning order, each with a one-line description and the phase that introduced it. Add every new doc to it.
+- `docs/arch/`: reference docs, of two kinds (below), placed by what they describe:
+  - `docs/arch/core-*.md`: design docs of whole cores.
+  - `docs/arch/blocks/`: design docs of blocks inside a core or around it (fetch unit, hazard unit, bridge, cache).
+  - `docs/arch/background/`: background docs.
+  - `docs/arch/figures/`: figures of all docs.
+- `docs/arch/README.md` is the reading path: every doc in recommended learning order, each with a one-line description and the phase that introduced it. Add every new doc to it.
 - `docs/plans/`: process artifacts (designs, plans, results). Not reference material.
 - `docs/setup.md`: plain-words explanation of every setup step.
 
@@ -34,7 +39,7 @@ Standards and cross-cutting concepts that are not one design block (OBI, AXI4, R
 
 ### Design docs
 
-One per design unit (each pipeline stage, core top, bridge, each cache). The same numbered sections for every unit. A design doc is also the contract for RTL and TB.
+One per core, and one per block. A block is an RTL module with its own interface and its own unit testbench, such as the fetch unit, the hazard unit, a bridge or a cache. A pipeline stage that is only logic inside the core gets no doc of its own: it is described in the core's doc, together with the mechanisms that span several stages (forwarding, stalls, the precise halt). The parts that the cores share, in `hw/ip/rv_common` (ALU, decoder and so on) and `hw/ip/core_common` (execute step, retire report), are described in the core docs too. The same numbered sections for every design doc, which is also the contract for RTL and TB.
 
 1. Purpose
 2. Concept: the problem, the standard solution, the trade-offs; links to background docs
@@ -54,6 +59,8 @@ One per design unit (each pipeline stage, core top, bridge, each cache). The sam
 - Plain, direct sentences.
 - Worked examples over abstract description.
 - Define a term before using it.
+- Link an instruction to its format group in `docs/arch/background/rv32i-isa.md` section 4.1 at its first mention in each numbered section, in prose only, in the form ``[`lw`](background/rv32i-isa.md#i-type-instructions)`` with the path relative to the doc. No such links in tables, headings, figures or code blocks, nor inside `rv32i-isa.md` itself.
+- Links point to headings, never to hidden HTML anchors: the VS Code preview scrolls only to headings. Run `make docs-check` after editing a doc.
 - Port and interface tables: yes. Internal signal names, register-by-register narration and RTL coding detail: no; those stay in RTL comments.
 - A new concept gets its background doc first (read-before-build; see `CLAUDE.md`).
 

@@ -1,5 +1,14 @@
 {
   "markdown-mermaid.darkModeTheme": "default",
   "markdown-mermaid.lightModeTheme": "default",
-  "markdown.styles": [".vscode/markdown-preview.css"]
+  "markdown.styles": [
+    ".vscode/markdown-preview.css"
+  ],
+  "systemverilog.excludeIndexing": "{**/syn/**,**/tb/**,**/build/**}",
+  "systemverilog.includeIndexing": [
+    "**/hw/**/*.{sv,v,svh,vh}"
+  ],
+  "files.watcherExclude": {
+    "**/build/**": true
+  }
 }

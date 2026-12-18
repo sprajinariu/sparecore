@@ -84,7 +84,7 @@ These are fixed here so that the plans can be written and executed independently
 |---|---|---|---|
 | C1 | Core interface unchanged from Phase 0: `clk_i`, `rst_ni`, `instr_obi`, `data_obi` (OBI manager modports), `rvfi_o` (`sparecore_pkg::rvfi_t`), parameter `BOOT_ADDR` | Phase 0 | all |
 | C2 | Build profiles: `CFG=<profile>` on every simulation and synthesis make target | 1a | 1b, 1c, 1d |
-| C3 | Retire trace format of `docs/arch/test-flow.md` §3.3, unchanged; identical for every profile on a passing program | Phase 0 | 1b, 1c |
+| C3 | Retire trace format of `docs/arch/background/test-flow.md` §3.3, unchanged; identical for every profile on a passing program | Phase 0 | 1b, 1c |
 | C4 | Halt behaviour of `docs/arch/core-simple.md` §5.1, unchanged at the core boundary, made precise in the pipeline | Phase 0, 1a | 1b, 1c |
 | C5 | Spike comparison targets and the normalised trace form | 1b | 1c |
 | C6 | Synthesis target and its per-profile report (cells, logic depth) | 1d | 1c |
@@ -106,7 +106,7 @@ The Phase 0 core stops on any condition that RISC-V would turn into an exception
 - When the halting instruction reaches the retire point, the halt record is reported exactly as in Phase 0 and every younger instruction is discarded.
 - No instruction younger than the halting one changes architectural state: no register write, no retirement, and **no store sent to memory**. This is the property Phase 2's precise exceptions build on. The mechanism (for example, the data port sends no request while an older access is still waiting for a response that might carry an error) is left to 1a; the requirement is not.
 - The smoke programs' expected results (`sw/smoke/expected.txt`) stay unchanged for every profile.
-- The testbench's end-of-run rule (`docs/arch/test-flow.md` §5, rule 3: the run ends at the first retirement after the `tohost` write is granted, which is that store) must still hold. The data-port rule above guarantees it: when the store is granted, no older instruction is still waiting to retire after it.
+- The testbench's end-of-run rule (`docs/arch/background/test-flow.md` §5, rule 3: the run ends at the first retirement after the `tohost` write is granted, which is that store) must still hold. The data-port rule above guarantees it: when the store is granted, no older instruction is still waiting to retire after it.
 
 ### C5 — Spike comparison
 
@@ -133,9 +133,9 @@ The Phase 0 core stops on any condition that RISC-V would turn into an exception
 **New concepts:** pipelining and pipeline registers; CPI and pipeline fill; structural, data and control hazards; stalls and bubbles; flushes; forwarding; load-use hazard; predict-not-taken; build-time configuration profiles.
 
 **Docs written first** (read-before-build checkpoint before any RTL):
-- `docs/arch/pipelining.md` (background): pipelining, CPI, the three hazard kinds, stalls, flushes, forwarding, with instruction × cycle tables for each case on this design's timing.
+- `docs/arch/background/pipelining.md` (background): pipelining, CPI, the three hazard kinds, stalls, flushes, forwarding, with instruction × cycle tables for each case on this design's timing.
 - `docs/arch/core-pipeline.md` (design): the core top, its stages, hazard and forwarding control, the profiles, halt behaviour, CPI per instruction class.
-- A design doc for each RTL module that has its own unit testbench, at least the fetch unit (`docs/arch/fetch.md`): fetch buffer, outstanding requests, discarding after a redirect.
+- A design doc for each RTL module that has its own unit testbench, at least the fetch unit (`docs/arch/blocks/fetch.md`): fetch buffer, outstanding requests, discarding after a redirect.
 
 **Decisions:**
 - Stages IF, ID, EX, MEM, WB. Memory timing per approach A: fetch request in IF, instruction in ID; data request in MEM, response in WB. Retire point is WB.
@@ -145,7 +145,7 @@ The Phase 0 core stops on any condition that RISC-V would turn into an exception
 - `fwd` profile: results are forwarded from MEM and WB to the EX operands (including store data and branch operands); a load followed directly by a use of its result stalls one cycle.
 - Branches and jumps resolved in EX with predict-not-taken: a taken branch, `jal` or `jalr` flushes IF and ID (two bubbles at the fastest memory).
 - `fence` is a no-op (single in-order memory port, no caches).
-- Reuse `rv_alu`, `rv_branch_cmp`, `rv_regfile`, `rv_decoder`, `rv_lsu_align` from `hw/ip/rv_common`. The pipeline lives in `hw/ip/core_pipeline/`.
+- Reuse `rv_alu`, `rv_branch_cmp`, `rv_regfile`, `rv_decoder`, `rv_lsu_align` from `hw/ip/rv_common`. The execute step and the retire report are shared by both cores, as `sparecore_execute` and `sparecore_retire_report` in `hw/ip/core_common`. The pipeline lives in `hw/ip/core_pipeline/`.
 - The simple core stays in the repo as profile `simple`.
 
 **Explore it:** `make pipeview TEST=<name> [CFG=...]` writes an instruction × cycle markdown table of the run (stage of each instruction in each cycle) from a per-cycle log the testbench writes on request (`+PIPE=<file>`), so a stall or a flush can be read directly. It shows the same program under `stall` and `fwd`. The testbench reads the stage contents through hierarchical references into the core (simulation only), so the core gets no extra ports and C1 holds.
@@ -162,7 +162,7 @@ The Phase 0 core stops on any condition that RISC-V would turn into an exception
 
 **New concepts:** instruction-set simulator (ISS) and reference model; Spike's commit log; comparing against a reference by trace (offline) versus in lockstep; why this catches bugs that self-checking tests miss.
 
-**Docs written first:** `docs/arch/spike-diff.md` (background): what Spike is, its commit log, the normalised form (C5), what the comparison can and cannot catch, worked example of a mismatch. `docs/arch/test-flow.md` §2.6 updated to point to it.
+**Docs written first:** `docs/arch/background/spike-diff.md` (background): what Spike is, its commit log, the normalised form (C5), what the comparison can and cannot catch, worked example of a mismatch. `docs/arch/background/test-flow.md` §2.6 updated to point to it.
 
 **Decisions:**
 - Spike installed from source at a pinned commit by `tools/install-pinned.sh` (prerequisite: device-tree compiler, via `Brewfile` and the Ubuntu script); `SPIKE_COMMIT` in `tools/versions.env`; `make doctor` checks it; `docs/setup.md` explains it; CI caches it with the rest of `tools/install`.
@@ -175,7 +175,7 @@ The Phase 0 core stops on any condition that RISC-V would turn into an exception
 
 **New concepts:** logic synthesis to generic cells; what a cell count and a logic depth tell you and what they do not (no technology, no timing, no area in µm²); synthesizability rules that simulation does not enforce (latches, loops, multiple drivers).
 
-**Docs written first:** `docs/arch/synthesis.md` (background).
+**Docs written first:** `docs/arch/background/synthesis.md` (background).
 
 **Decisions:**
 - Yosys pinned like the other tools. Its own SystemVerilog front end does not accept everything this project uses (packages, packed structs, interfaces); the pinned setup therefore includes either the `yosys-slang` front end or `sv2v` as a converter. Builder's choice, recorded in `docs/setup.md` with the reason.
@@ -189,8 +189,8 @@ The Phase 0 core stops on any condition that RISC-V would turn into an exception
 **New concepts:** C runtime (startup code, sections `.data`/`.bss`, stack, the `ilp32` calling convention, `libgcc` for operations RV32I lacks such as multiply); memory-mapped I/O (console); CSRs and the `Zicsr` read instruction, limited to counters; the standard counters (`Zicntr`, `Zihpm`) and reading a 64-bit counter on RV32; CPI stack (accounting for every lost cycle); performance measurement method.
 
 **Docs written first:**
-- `docs/arch/c-runtime.md` (background): startup code, linker script additions, stack, calling convention, console, result convention (C7).
-- `docs/arch/counters.md` (background): CSRs, `csrr`, the counters of C7, the high/low read sequence, the CPI stack, how a measurement is taken.
+- `docs/arch/background/c-runtime.md` (background): startup code, linker script additions, stack, calling convention, console, result convention (C7).
+- `docs/arch/background/counters.md` (background): CSRs, `csrr`, the counters of C7, the high/low read sequence, the CPI stack, how a measurement is taken.
 
 **Decisions:**
 - Decoder: CSR instructions become legal only in the C7 form. Implemented in both core kinds, so `simple` keeps running every program and gives the baseline row of the CPI table.

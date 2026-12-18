@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
-# Build of the test programs: step 1, build, of docs/arch/test-flow.md
+# Build of the test programs: step 1, build, of docs/arch/background/test-flow.md
 # section 4. Included from the top-level Makefile; paths are relative to the
 # repository root. Every program is assembled with the test environment
 # sw/env/riscv_test.h and linked with sw/env/link.ld into an ELF under
@@ -31,7 +31,14 @@ SMOKE_ELF := $(patsubst sw/%.S,$(SW_BUILD)/%.elf,$(SMOKE_SRC))
 $(SW_BUILD)/smoke/%.elf: sw/smoke/%.S $(SW_ENV)
 	$(sw_build_elf)
 
-# riscv-tests rv32ui (docs/arch/test-flow.md section 2.3), from the submodule
+# Hazard programs: sw/hazard/<name>.S -> build/sw/hazard/<name>.elf
+HAZARD_SRC := $(wildcard sw/hazard/*.S)
+HAZARD_ELF := $(patsubst sw/%.S,$(SW_BUILD)/%.elf,$(HAZARD_SRC))
+
+$(SW_BUILD)/hazard/%.elf: sw/hazard/%.S $(SW_ENV)
+	$(sw_build_elf)
+
+# riscv-tests rv32ui (docs/arch/background/test-flow.md section 2.3), from the submodule
 # third_party/riscv-tests, unmodified:
 #   third_party/riscv-tests/isa/rv32ui/<name>.S -> build/sw/rv32ui/<name>.elf
 # Each rv32ui/<name>.S is a wrapper that includes ../rv64ui/<name>.S, the test
@@ -52,9 +59,10 @@ $(SW_BUILD)/rv32ui/%.elf: $(RV32UI_DIR)/%.S $(RISCV_TESTS)/isa/rv64ui/%.S \
 	$(sw_build_elf)
 
 # Every program; later suites add their ELFs here.
-SW_ELF := $(SMOKE_ELF) $(RV32UI_ELF)
+SW_ELF := $(SMOKE_ELF) $(HAZARD_ELF) $(RV32UI_ELF)
 
-.PHONY: sw sw-smoke sw-isa
+.PHONY: sw sw-smoke sw-hazard sw-isa
 sw: $(SW_ELF)
 sw-smoke: $(SMOKE_ELF)
+sw-hazard: $(HAZARD_ELF)
 sw-isa: $(RV32UI_ELF)

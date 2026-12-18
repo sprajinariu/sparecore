@@ -1,0 +1,35 @@
+CAPI=2:
+name: sparecore:ip:core_common:0.1.0
+description: Parts shared by the cores (execute step, retire report)
+
+filesets:
+  rtl:
+    depend:
+      - sparecore:pkg:pkg
+      - sparecore:ip:rv_common
+    files:
+      - rtl/sparecore_execute.sv
+      - rtl/sparecore_retire_report.sv
+    file_type: systemVerilogSource
+  tb_execute:
+    files: [tb/tb_sparecore_execute.sv]
+    file_type: systemVerilogSource
+  tb_retire_report:
+    files: [tb/tb_sparecore_retire_report.sv]
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [rtl]
+  sim_sparecore_execute: &sim
+    default_tool: verilator
+    filesets: [rtl, tb_execute]
+    toplevel: tb_sparecore_execute
+    tools:
+      verilator:
+        mode: cc
+        verilator_options: ["--binary", "--timing", "--timescale", "1ns/1ps", "-Wno-TIMESCALEMOD", "-Wno-lint", "-Wno-style"]
+  sim_sparecore_retire_report:
+    <<: *sim
+    filesets: [rtl, tb_retire_report]
+    toplevel: tb_sparecore_retire_report

@@ -16,12 +16,12 @@
 
 | Concept | Where it is taught |
 |---|---|
-| C runtime: startup code, `.data`/`.bss`, stack, `ilp32` calling convention, `libgcc` for operations RV32I lacks | `docs/arch/c-runtime.md` |
-| Memory-mapped I/O (the console word) | `docs/arch/c-runtime.md` |
-| CSRs and the `Zicsr` read instruction, limited to counters | `docs/arch/counters.md` |
-| Standard counters (`Zicntr`, `Zihpm`); reading a 64-bit counter on RV32 | `docs/arch/counters.md` |
-| CPI stack: every lost cycle attributed to one cause | `docs/arch/counters.md` |
-| Measurement method: fixed workload, memory-latency model, counters from the core, cost column | `docs/arch/counters.md` |
+| C runtime: startup code, `.data`/`.bss`, stack, `ilp32` calling convention, `libgcc` for operations RV32I lacks | `docs/arch/background/c-runtime.md` |
+| Memory-mapped I/O (the console word) | `docs/arch/background/c-runtime.md` |
+| CSRs and the `Zicsr` read instruction, limited to counters | `docs/arch/background/counters.md` |
+| Standard counters (`Zicntr`, `Zihpm`); reading a 64-bit counter on RV32 | `docs/arch/background/counters.md` |
+| CPI stack: every lost cycle attributed to one cause | `docs/arch/background/counters.md` |
+| Measurement method: fixed workload, memory-latency model, counters from the core, cost column | `docs/arch/background/counters.md` |
 
 ## Global Constraints
 
@@ -35,9 +35,9 @@
 
 ## Review Focus
 
-1. **A 64-bit counter whose low half wraps between the two reads**: the read sequence must return a consistent value. Pinned by: Task 3 `tb_rv_counters` test `high_half_carry` (with `INIT` near `2^32`) and `counters.h` using the high/low/high loop.
+1. **A 64-bit counter whose low half wraps between the two reads**: the read sequence must return a consistent value. Pinned by: Task 3 `tb_sparecore_counters` test `high_half_carry` (with `INIT` near `2^32`) and `counters.h` using the high/low/high loop.
 2. **A CSR write or an unlisted CSR** (`csrw mcycle, x0`, `csrr a0, mstatus`): must halt as illegal, not read 0. Pinned by: Task 3 smoke programs `csr_write`, `csr_unknown`.
-3. **A cycle with no retirement and no cause, or two causes**: breaks the CPI stack. Pinned by: Task 3 assertion in `rv_counters` and the runner's identity check on every program of every suite.
+3. **A cycle with no retirement and no cause, or two causes**: breaks the CPI stack. Pinned by: Task 3 assertion in `sparecore_counters` and the runner's identity check on every program of every suite.
 4. **A deep call chain overflowing the stack into data**: must fail visibly, not corrupt silently. Pinned by: Task 2 link-time `ASSERT` on the stack reserve and `ctest/stack` checking a guard word.
 5. **A console store from a kernel run on Spike**: must not trap in Spike. Pinned by: Task 5 Step 2 (`test-diff` on `ctest/hello`).
 
@@ -45,7 +45,7 @@
 
 ### Task 1: Re-read main, concept docs — checkpoint
 
-**Files:** Create `docs/arch/c-runtime.md`, `docs/arch/counters.md` (background template each); modify `docs/arch/README.md`.
+**Files:** Create `docs/arch/background/c-runtime.md`, `docs/arch/background/counters.md` (background template each); modify `docs/arch/README.md`.
 
 - [ ] **Step 1: Re-read `main`.** Branch `feat/phase1c-software`. Confirm: profiles `simple stall fwd`; `make test-diff` (1b) and `make synth CFG=all` with `summary.json` keys of C6 (1d) exist and pass; `DIFF_ELF` variable exists; `sparecore_hazard` has `ex_late_i`. Stop and report on any difference.
 - [ ] **Step 2: Write `c-runtime.md`**: what runs before `main` (worked through `crt0.S` line by line in prose, not code narration), sections and the linker script symbols, the stack and why it grows down from the top of RAM, the `ilp32` calling convention (argument/return/saved/temporary registers, a call and return traced in a pipeline-free table), why `a * b` becomes a call to `__mulsi3`, memory-mapped I/O and the console word, the result convention. §7 ends with `make run TEST=hello`.
@@ -87,14 +87,14 @@ void con_put_hex(unsigned int v);      /* 8 digits, no prefix */
 ### Task 3: Counter CSRs and the CPI stack
 
 **Files:**
-- Create: `hw/ip/rv_common/rtl/rv_counters.sv`, `hw/ip/rv_common/tb/tb_rv_counters.sv` (target `sim_rv_counters` in `rv_common.core`), `sw/smoke/{csr_counters,csr_write,csr_unknown}.S`
-- Modify: `hw/pkg/rv32i_pkg.sv`, `hw/ip/rv_common/rtl/rv_decoder.sv`, `hw/ip/rv_common/tb/tb_rv_decoder.sv`, `hw/ip/core_simple/rtl/sparecore_core_simple.sv`, `hw/ip/core_pipeline/rtl/sparecore_core_pipeline.sv` (and fetch unit if it must expose "waiting for first instruction after a redirect"), `dv/sv/tb_top.sv` (`COUNTERS` line), `py/run_tests.py` (identity check), `sw/smoke/expected.txt`, `Makefile` (lint list)
+- Create: `hw/ip/core_common/rtl/sparecore_counters.sv`, `hw/ip/core_common/tb/tb_sparecore_counters.sv` (target `sim_sparecore_counters` in `core_common.core`; the module is `sparecore_*` in `core_common` because its lost-cycle causes are this project's, see the naming rules of the RTL skill), `sw/smoke/{csr_counters,csr_write,csr_unknown}.S`
+- Modify: `hw/pkg/rv32i_pkg.sv`, `hw/ip/rv_common/rtl/rv_decoder.sv`, `hw/ip/rv_common/tb/tb_rv_decoder.sv`, `hw/ip/core_simple/rtl/sparecore_core_simple.sv`, `hw/ip/core_pipeline/rtl/sparecore_core_pipeline.sv` (and fetch unit if it must expose "waiting for first instruction after a redirect"), `dv/sv/tb_top.sv` (`COUNTERS` line), `py/run_tests.py` (identity check), `sw/smoke/expected.txt`, `sw/sw.mk` (`-march=rv32i_zicsr`), `Makefile` (add `sparecore_counters` to `LINT_COMMON`), `docs/arch/blocks/hazard.md` §2 and §3 ("only loads are late" becomes loads and CSR reads; `ex_late_i` description), `docs/arch/blocks/fetch.md` §7 (the bubbles of a redirect are counted as control)
 
 **Interfaces:**
 - Produces:
 ```systemverilog
 // rv32i_pkg: decoded_t gains `logic is_csr; logic [11:0] csr_addr;`; wb_sel_e gains WB_CSR.
-module rv_counters #(parameter logic [63:0] MCYCLE_INIT = '0) (  // INIT for the unit TB only
+module sparecore_counters #(parameter logic [63:0] MCYCLE_INIT = '0) (  // INIT for the unit TB only
   input  logic clk_i, input logic rst_ni,
   input  logic count_en_i,           // 0 once the core has halted
   input  logic retire_i,             // an instruction retires this cycle
@@ -104,15 +104,16 @@ module rv_counters #(parameter logic [63:0] MCYCLE_INIT = '0) (  // INIT for the
 );
 ```
 - Both cores instantiate it as `u_counters`.
-- Read point: the pipeline reads in WB (`csrr` is a late result: `ex_late_i` = load or csr); the simple core reads in `EXEC`. So `minstret` read by an instruction equals the number of instructions retired before it, in both cores.
+- `count_en_i`: the simple core has a `HALT` state to drive it. The pipeline core has no halted state, on purpose (see the comment above `u_retire_report`); this task adds one, a register set by the halt record, to drive `count_en_i`.
+- Read point: the pipeline reads in WB (`csrr` is a late result: `ex_late_i` = load or csr); the simple core reads in `EXEC`. So `minstret` read by an instruction equals the number of instructions retired before it, in both cores. The assertion `a_late_in_mem_not_forwarded` in the pipeline core tests only `mem_pipe.is_load`; with CSR reads late as well it must cover them too (a `csrr` in MEM is never a forwarding source either).
 - `tb_top` prints, before `CYCLES`, `COUNTERS mcycle=<n> minstret=<n> hpm3=<n> hpm4=<n> hpm5=<n> hpm6=<n>` read hierarchically from `u_core.u_counters` after the final cycle's update. `run_tests.py` checks on every run that ends in `TEST PASS`: the identity, `mcycle == CYCLES`, and `minstret ==` number of trace lines when a trace was written; a failure is status `COUNTERS`.
-- **Attribution rules (pipeline)**, applied each cycle without retirement: WB holds an instruction waiting for its data response → data memory. Otherwise WB holds a bubble, and the bubble carries the cause given when it was created: ID→EX bubble from a hazard stall → data hazard; ID→EX bubble from a redirect flush, or because fetch is still waiting for the first instruction after a redirect → control; ID→EX bubble because fetch has nothing otherwise (including after reset) → fetch wait; MEM→WB bubble because MEM waits for its grant → data memory. A bubble keeps its cause as it moves.
+- **Attribution rules (pipeline)**, applied each cycle without retirement: WB holds an instruction waiting for its data response → data memory. Otherwise WB holds a bubble, and the bubble carries the cause given when it was created: ID→EX bubble from a hazard stall → data hazard; ID→EX bubble from a redirect flush, or because fetch is still waiting for the first instruction after a redirect → control; ID→EX bubble because fetch has nothing otherwise (including after reset) → fetch wait; MEM→WB bubble because MEM waits for its grant → data memory. A bubble keeps its cause as it moves. A redirect and an ID stall can fall in the same cycle (seen in profile `stall`): control wins, following `core-pipeline.md` §5.2 rule 3, so the bubble is counted as control.
 - **Attribution rules (simple core)**: `FETCH`, `FETCH_WAIT` → fetch wait; non-retiring `EXEC`, `MEM`, `MEM_WAIT` cycles of a load or store → data memory; hpm3 and hpm4 stay 0.
 
-- [ ] **Step 1: Unit tests.** `tb_rv_decoder`: each listed CSR address decodes legal with `is_csr`, `rd_we`, `wb_sel=WB_CSR`; `csrrw`, `csrrs` with `rs1=x1`, `csrrsi`, `csrrc`, address `0x300` → `illegal`. `tb_rv_counters`: `counts` (mcycle every enabled cycle, minstret on retire, each hpm on its bit), `read_before_increment`, `high_half_carry` (`MCYCLE_INIT = 64'hFFFF_FFFE`, reads across the wrap), `count_en_low_freezes`, and an assertion test: `retire_i=0, lost_i=0` with `count_en_i=1` triggers the module's assertion (run in a separate target or checked by expecting the `$error`; builder's choice, documented).
-- [ ] **Step 2: Smoke programs**: `csr_counters` (straight-line from `_start`: reads `minstret` at a fixed position and checks it equals the number of instructions before it; reads `mcycle` twice and checks the second is larger; reads `cycleh`/`mcycleh` = 0; passes), `csr_write` (`csrw mcycle, x0` → expected `TEST FAIL trap pc=... insn=...`), `csr_unknown` (`csrr a0, mstatus` → trap). Add the two trap lines to `sw/smoke/expected.txt`.
+- [ ] **Step 1: Unit tests.** `tb_rv_decoder`: each listed CSR address decodes legal with `is_csr`, `rd_we`, `wb_sel=WB_CSR`; `csrrw`, `csrrs` with `rs1=x1`, `csrrsi`, `csrrc`, address `0x300` → `illegal`. `tb_sparecore_counters`: `counts` (mcycle every enabled cycle, minstret on retire, each hpm on its bit), `read_before_increment`, `high_half_carry` (`MCYCLE_INIT = 64'hFFFF_FFFE`, reads across the wrap), `count_en_low_freezes`, and an assertion test: `retire_i=0, lost_i=0` with `count_en_i=1` triggers the module's assertion (run in a separate target or checked by expecting the `$error`; builder's choice, documented).
+- [ ] **Step 2: Smoke programs**: `csr_counters` (straight-line from `_start`: reads `minstret` at a fixed position and checks it equals the number of instructions before it; reads `mcycle` twice and checks the second is larger; reads `cycleh`/`mcycleh` = 0; passes), `csr_write` (`csrw mcycle, x0` → expected `TEST FAIL trap pc=... insn=...`), `csr_unknown` (`csrr a0, mstatus` → trap). Add the two trap lines to `sw/smoke/expected.txt`. `SW_CFLAGS` in `sw/sw.mk` uses `-march=rv32i`, and the assembler rejects `csrr` with it: the smoke programs need `-march=rv32i_zicsr` (add `sw/sw.mk` to the modified files and run `make test-isa` after the change).
 - [ ] **Step 3: Run** `make test-ip` and `make test-smoke` → fail.
-- [ ] **Step 4: Implement** decoder, `rv_counters` (with the assertion: when `count_en_i && !retire_i`, `$onehot(lost_i)`; when `retire_i`, `lost_i == 0`), both cores' wiring and attribution, `tb_top` line, runner checks.
+- [ ] **Step 4: Implement** decoder, `sparecore_counters` (with the assertion: when `count_en_i && !retire_i`, `$onehot(lost_i)`; when `retire_i`, `lost_i == 0`), both cores' wiring and attribution, `tb_top` line, runner checks.
 - [ ] **Step 5: Run** `make lint test-ip`; for each profile `make test-smoke test-hazard test-isa test-c`, fixed and `MEM_LAT=random SEEDS=3` → all ok, identity holds on every passing run. For each hazard program at fixed latency on `stall` and `fwd`, count the data-hazard and control bubbles by hand in its `make pipeview` table and check they equal `hpm3` and `hpm4` of its `COUNTERS` line; add these values as two columns to the "Hazard programs: expected cycles" table in `core-pipeline.md` §5. A taken branch costs exactly 2 control cycles at fixed latency.
 - [ ] **Step 6: Commit** `git commit -m "Add read-only counter CSRs and CPI-stack counters"`.
 
@@ -145,7 +146,7 @@ void perf_report(const char *name, const perf_t *begin, const perf_t *end);
 
 ### Task 5: Spike comparison for C programs and counters
 
-**Files:** Modify `py/spike_diff.py`, `py/tests/test_spike_diff.py`, `Makefile` (`DIFF_ELF`), `docs/arch/spike-diff.md` (masking rule, console region).
+**Files:** Modify `py/spike_diff.py`, `py/tests/test_spike_diff.py`, `Makefile` (`DIFF_ELF`), `docs/arch/background/spike-diff.md` (masking rule, console region).
 
 - [ ] **Step 1: Tests**: `test_counter_read_masked` (a `csrrs` with `rs1=x0` of a C7 address: rd compared, value not); `test_other_csr_not_masked`.
 - [ ] **Step 2: Implement**: Spike ISA `rv32i_zicsr_zicntr_zihpm`; memory regions add `0x40000000:0x1000`. Check with `spike --dump-dts` (same ISA and regions) that no Spike device overlaps `0x40000000`; if one does, stop and report (C7 would change). Add the masking rule; `DIFF_ELF` += `ctest` (except `ret3`), `kernels`, smoke `csr_counters`.
@@ -171,7 +172,7 @@ void perf_report(const char *name, const perf_t *begin, const perf_t *end);
 
 ### Task 7: CI and completion
 
-- [ ] **Step 1: CI**: for every profile `test-c`, `test-kernels`; for `stall` and `fwd` the extended `test-diff`; `make cpi` (checks the table is produced, not its numbers).
-- [ ] **Step 2: Docs**: `CLAUDE.md` make-target table (`test-c`, `test-kernels`, `cpi`), `make help`, `docs/arch/core-pipeline.md` §7 and §8 (counters exist now; reads only), `docs/arch/core-simple.md` §8 ("No performance counters" replaced), `docs/arch/test-flow.md` (`COUNTERS` line, console), roadmap Phase 1 row complete.
+- [ ] **Step 1: CI**: the CI command list lives in the Makefile targets `ci` and `ci-profile`, and CI runs `make ci`; extend these targets, not `ci.yml`. In `ci-profile`: for every profile `test-c`, `test-kernels`; for `stall` and `fwd` the extended `test-diff`; in `ci`: `make cpi` (checks the table is produced, not its numbers).
+- [ ] **Step 2: Docs**: `CLAUDE.md` make-target table (`test-c`, `test-kernels`, `cpi`), `make help`, `docs/arch/core-pipeline.md` §7 and §8 (counters exist now; reads only), `docs/arch/core-simple.md` §7 and §8 (the paragraph on missing counters in §7, "No performance counters" in §8), `docs/arch/background/test-flow.md` (`COUNTERS` line, console), roadmap Phase 1 row complete.
 - [ ] **Step 3: Full local run** of the CI command list → all pass.
 - [ ] **Step 4: Squash** (message names the concepts: C runtime, memory-mapped console, read-only counter CSRs, CPI stack, measurement method; outcome: the table's headline numbers), push and open the PR after the author agrees.

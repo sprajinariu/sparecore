@@ -72,6 +72,28 @@ Register `x0` always reads as zero and ignores writes. Many common operations ne
 
 Every RV32I instruction is 32 bits long and sits at an address that is a multiple of 4. The core always fetches one aligned word per instruction, and the next instruction in sequence is at PC + 4. (The `C` extension, planned for Phase 2, adds 16-bit instructions and relaxes this.)
 
+### 2.4 Exceptions, interrupts, traps and handlers
+
+A processor normally runs one instruction after another, moving only where branches and jumps send it. Four terms describe what happens when something breaks that flow. The first two are *causes*, the third is what the *hardware* does, and the fourth is *software*.
+
+| Term | What it is | Example |
+|---|---|---|
+| *Exception* | A condition caused by the instruction being executed. It is *synchronous*: it belongs to one particular instruction. | Illegal instruction, misaligned load, `ecall` |
+| *Interrupt* | A request from outside the instruction stream. It is *asynchronous*: no instruction caused it, and it can arrive between any two. | A timer expires, a device has data ready |
+| *Trap* | The transfer of control that either of them causes: the hardware saves where the program was and why it stopped, then continues at an address that software chose in advance. | The PC moves from the program to the handler |
+| *Trap handler* | The software routine at that address. It finds out the cause, deals with it, and usually returns to the program. The part that deals with interrupts is called the *interrupt handler*. | Read the timer, set its next deadline, return |
+
+In short, an exception or an interrupt causes a trap, and the trap starts the handler.
+
+Exceptions and interrupts share this mechanism but differ in where the program continues. Take a program with instructions at `0x100`, `0x104` and `0x108`:
+
+- **Exception.** The instruction at `0x104` is illegal. It does not complete, and the saved address is `0x104`, the instruction that failed. The handler decides what comes next: repair the problem and run `0x104` again, skip it, or end the program. For `ecall` the saved address is that of the `ecall` itself, so the handler adds 4 before returning.
+- **Interrupt.** A timer expires while `0x104` executes. The core can let `0x104` complete and then trap, with the saved address `0x108`, the first instruction that has not run. The handler returns there, and the program continues as if nothing had happened.
+
+Not every exception is an error: `ecall` and `ebreak` raise one on purpose. These are the RISC-V meanings of the words. Other architectures use them differently; Arm, for example, counts interrupts as a kind of exception.
+
+Traps arrive in Phase 2. Until then the cores of this project *halt* where RISC-V requires an exception. The testbench result `TEST FAIL trap` and the `trap` field of the retire report mark such a halt: no handler runs.
+
 ## 3. Interface
 
 The interface of an ISA is what software sees of the processor: its registers and its instruction encodings.
@@ -124,27 +146,27 @@ There are six formats. In the figures, bit 31 is on the left; grey fields select
 
 **R-type:** register-register operations. Example: `add x3, x1, x2` (add) sets `x3 = x1 + x2`.
 
-![R-type](figures/rv32i-fmt-r.svg)
+![R-type](../figures/rv32i-fmt-r.svg)
 
 **I-type:** operations with a 12-bit immediate: register-immediate arithmetic, loads and `jalr`. Examples: `addi x1, x2, -1` (add immediate) sets `x1 = x2 - 1`; `lw x5, 8(x6)` (load word) loads the 32-bit word at address `x6 + 8` into `x5` (`offset(base)` reads as "base register plus offset").
 
-![I-type](figures/rv32i-fmt-i.svg)
+![I-type](../figures/rv32i-fmt-i.svg)
 
 **S-type:** stores, which copy a register into memory. Example: `sw x5, 8(x6)` (store word) writes `x5` to address `x6 + 8`. A store writes no register, so there is no `rd`; the immediate uses those bits instead, split so that `rs1` and `rs2` stay in place.
 
-![S-type](figures/rv32i-fmt-s.svg)
+![S-type](../figures/rv32i-fmt-s.svg)
 
 **B-type:** conditional branches. Example: `beq x1, x2, loop` (branch if equal) jumps to `loop` if `x1 == x2`, otherwise execution continues with the next instruction. The immediate is the distance from the branch to its target (±4 KiB); the assembler computes it from the label. Like a store, a branch reads two registers and writes none, so it uses the S-type layout with the immediate bits rearranged (section 4.2).
 
-![B-type](figures/rv32i-fmt-b.svg)
+![B-type](../figures/rv32i-fmt-b.svg)
 
 **U-type:** `lui` and `auipc`, whose 20-bit immediate forms the upper 20 bits of a 32-bit value. Example: `lui x5, 0x12345` (load upper immediate) sets `x5 = 0x12345000`. Followed by `addi x5, x5, 0x678`, it builds the full constant `0x12345678` — the usual two-instruction way to load any 32-bit value. `auipc x5, 0x1` (add upper immediate to PC) sets `x5 = PC + 0x1000`, for addresses relative to the current instruction.
 
-![U-type](figures/rv32i-fmt-u.svg)
+![U-type](../figures/rv32i-fmt-u.svg)
 
 **J-type:** `jal` (jump and link), used for function calls. Example: `jal ra, func` jumps to `func` and saves the return address (the address of the next instruction) in `ra`. The immediate is the distance to the target (±1 MiB). It uses the U-type layout with the immediate bits rearranged (section 4.2).
 
-![J-type](figures/rv32i-fmt-j.svg)
+![J-type](../figures/rv32i-fmt-j.svg)
 
 ## 4. Behaviour
 
@@ -152,7 +174,9 @@ There are six formats. In the figures, bit 31 is on the left; grey fields select
 
 All 40 RV32I instructions, grouped by format. The *Name* column spells out each mnemonic. `funct3` (and `funct7` where used) distinguish instructions that share an `opcode`. In the examples, `L` stands for a label (an address the assembler turns into an offset).
 
-**R-type** — `opcode` `0110011`
+#### R-type instructions
+
+`opcode` `0110011`.
 
 | Instruction | Name | `funct3` | `funct7` | Example | Effect |
 |---|---|---|---|---|---|
@@ -167,7 +191,9 @@ All 40 RV32I instructions, grouped by format. The *Name* column spells out each 
 | `or` | or | 110 | 0000000 | `or x3, x1, x2` | `x3 = x1 \| x2` |
 | `and` | and | 111 | 0000000 | `and x3, x1, x2` | `x3 = x1 & x2` |
 
-**I-type** — several opcodes
+#### I-type instructions
+
+Several opcodes, listed in the table.
 
 | Instruction | Name | `opcode` | `funct3` | Example | Effect |
 |---|---|---|---|---|---|
@@ -190,7 +216,9 @@ All 40 RV32I instructions, grouped by format. The *Name* column spells out each 
 | `ecall` | environment call | `1110011` | 000 | `ecall` | Exception: request a service from the operating environment (`imm` = 0) |
 | `ebreak` | environment break | `1110011` | 000 | `ebreak` | Exception: return control to a debugger (`imm` = 1) |
 
-**S-type** — `opcode` `0100011`
+#### S-type instructions
+
+`opcode` `0100011`.
 
 | Instruction | Name | `funct3` | Example | Effect |
 |---|---|---|---|---|
@@ -198,7 +226,9 @@ All 40 RV32I instructions, grouped by format. The *Name* column spells out each 
 | `sh` | store halfword | 001 | `sh x5, 0(x6)` | Store the low halfword of `x5` at `x6` |
 | `sw` | store word | 010 | `sw x5, 0(x6)` | Store `x5` at `x6` |
 
-**B-type** — `opcode` `1100011`
+#### B-type instructions
+
+`opcode` `1100011`.
 
 | Instruction | Name | `funct3` | Example | Effect |
 |---|---|---|---|---|
@@ -211,18 +241,20 @@ All 40 RV32I instructions, grouped by format. The *Name* column spells out each 
 
 If the condition is false, execution continues with the next instruction.
 
-**U-type**
+#### U-type instructions
 
 | Instruction | Name | `opcode` | Example | Effect |
 |---|---|---|---|---|
 | `lui` | load upper immediate | `0110111` | `lui x5, 0x12345` | `x5 = 0x12345000`. "Load" here means placing a constant in a register; there is no memory access. |
 | `auipc` | add upper immediate to PC | `0010111` | `auipc x5, 0x1` | `x5 = PC + 0x1000` |
 
-**J-type**
+#### J-type instructions
 
 | Instruction | Name | `opcode` | Example | Effect |
 |---|---|---|---|---|
 | `jal` | jump and link | `1101111` | `jal ra, L` | `ra = PC + 4`; jump to `L` |
+
+#### Notes on some instructions
 
 `slt` and `sltu` ("set less than") write `1` to `rd` if `rs1 < rs2` (signed or unsigned comparison) and `0` otherwise.
 
@@ -296,7 +328,7 @@ The instruction word is `0xfff10093`. The core decodes it in the opposite direct
 
 ## 5. Rules
 
-An *exception* is the processor's response to an instruction that cannot complete normally: instead of continuing with the next instruction, it transfers control to a handler routine. RV32I defines when exceptions occur; the privileged specification (Phase 2 of this project) defines how they are handled.
+Several rules say when an instruction causes an *exception* ([section 2.4](#24-exceptions-interrupts-traps-and-handlers)). RV32I defines when exceptions occur; the privileged specification (Phase 2 of this project) defines how they are handled.
 
 1. `x0` always reads as zero; writes to it are ignored.
 2. Every instruction is 32 bits at a 4-byte-aligned address. The next sequential instruction is at PC + 4.
@@ -340,7 +372,7 @@ sltu x4, x3, x1       # carry = 1 if the sum wrapped around (sum < operand)
 
 ## 7. Use in this project
 
-- The Phase 0 core executes RV32I with these differences, all because it has no exception handling yet: `ecall` and `ebreak` stop the core; a misaligned load, store or jump target stops the core; `fence` executes as a no-op (rule 12). Details are in [core-simple.md](core-simple.md).
+- The Phase 0 core executes RV32I with these differences, all because it has no exception handling yet: `ecall` and `ebreak` stop the core; a misaligned load, store or jump target stops the core; `fence` executes as a no-op (rule 12). Details are in [core-simple.md](../core-simple.md).
 - Programs are compiled with `-march=rv32i -mabi=ilp32`. `-march` tells the compiler which instructions it may use. `-mabi=ilp32` selects the 32-bit calling convention: `int`, `long` and pointers are 32 bits, and no floating-point registers are used.
 - Phase 2 adds `Zicsr`, `M`, `C` and `Zifencei`, reaching `RV32IMC_Zicsr_Zifencei`. Phase 3 may add `Zba`/`Zbb` as a study.
 - The decoder's unit test uses the encodings in this document, including `0xfff10093` and `0xfe208ee3`.

@@ -1,0 +1,21 @@
+{"signal": [
+  {"name": "clk", "wave": "p......."},
+  ["instr_obi",
+    {"name": "req",    "wave": "1......."},
+    {"name": "addr",   "wave": "===..===", "data": ["A", "A+4", "A+8", "T", "T+4", "T+8"]},
+    {"name": "gnt",    "wave": "1.0.1..."},
+    {"name": "rvalid", "wave": "01.0.1.."},
+    {"name": "rdata",  "wave": "x==x.9==", "data": ["mem[A]", "mem[A+4]", "mem[A+8]", "mem[T]", "mem[T+4]"]}
+  ],
+  ["execute",
+    {"name": "redirect_i",    "wave": "0.10...."},
+    {"name": "redirect_pc_i", "wave": "x.=x....", "data": ["T"]}
+  ],
+  ["decode",
+    {"name": "valid_o", "wave": "01.0..1."},
+    {"name": "ready_i", "wave": "1......."},
+    {"name": "pc_o",    "wave": "x=9x..==", "data": ["A", "A+4", "T", "T+4"]}
+  ]
+],
+ "head": {"text": "Branch at A taken to T while the request for A+8 waits for its grant (red: dropped or discarded)", "tick": 0},
+ "config": {"hscale": 2}}
