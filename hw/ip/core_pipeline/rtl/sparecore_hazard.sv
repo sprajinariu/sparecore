@@ -5,7 +5,7 @@
 // Hazard unit: decides whether the instruction in ID must wait and from which stage the instruction in EX takes each
 // operand. Purely combinational, works on register numbers only. Contract: docs/arch/blocks/hazard.md, decision tables
 // S1-S9 (stall) and F1-F4 (forwarding).
-module   sparecore_hazard
+module sparecore_hazard
   import sparecore_pipe_pkg::*;
 #(
     parameter bit FORWARDING = 1'b1

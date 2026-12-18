@@ -53,7 +53,7 @@ module sparecore_core_pipeline
     output sparecore_pkg::rvfi_t rvfi_o
 );
 
-  // ------------------------------------------------------------ pipeline registers
+  // ----------------------------------------------- pipeline registers ------------------------------------------------
   // Each is named after the stage that works on it, not after the one that fills it.
   ex_stage_t     ex_pipe;
   mem_wb_stage_t mem_pipe;
@@ -65,13 +65,13 @@ module sparecore_core_pipeline
   // tags. Nothing else depends on the tags, so synthesis removes them.
   logic [31:0] id_seq;
 
-  // ------------------------------------------------------------ handover
+  // ---------------------------------------------------- handover -----------------------------------------------------
   // What each stage passes on. The valid bit is set by the pipeline control.
   ex_stage_t     id_to_ex;
   mem_wb_stage_t ex_to_mem;
   mem_wb_stage_t mem_to_wb;
 
-  // ------------------------------------------------------------ ID
+  // ------------------------------------------------------- ID --------------------------------------------------------
   id_stage_t   id;               // the instruction presented by the fetch unit
   decoded_t    id_dec;
   logic [31:0] id_rf_rs1_rdata;  // as read from the register file
@@ -79,17 +79,17 @@ module sparecore_core_pipeline
   logic [31:0] id_rs1_rdata;     // after the pass-through from WB
   logic [31:0] id_rs2_rdata;
 
-  // ------------------------------------------------------------ EX
+  // ------------------------------------------------------- EX --------------------------------------------------------
   logic [31:0] ex_rs1_rdata;     // operands after forwarding: use these, not ex_pipe.rs*
   logic [31:0] ex_rs2_rdata;
   sparecore_pkg::execute_result_t ex_result;  // what the execute step computed
   logic        ex_fault;         // must not execute; found in ID or in EX
 
-  // ------------------------------------------------------------ MEM
+  // ------------------------------------------------------- MEM -------------------------------------------------------
   logic        mem_is_access;    // load or store
   logic        mem_grant_wait;   // the data request is out and not granted yet
 
-  // ------------------------------------------------------------ WB
+  // ------------------------------------------------------- WB --------------------------------------------------------
   logic        wb_is_access;     // load or store
   logic        wb_resp_wait;     // the data response has not arrived yet
   logic        wb_data_err;      // the data response arrives and carries err
@@ -100,12 +100,12 @@ module sparecore_core_pipeline
   logic [31:0] wb_rd_wdata;      // value for rd
   sparecore_pkg::retired_t wb_retired;  // what the retire report says about the instruction in WB
 
-  // ------------------------------------------------------------ data hazards
+  // -------------------------------------------------- data hazards ---------------------------------------------------
   logic        id_hazard_stall;  // a source register of ID is not available yet
   fwd_sel_e    ex_fwd_rs1;       // where EX takes its operands from
   fwd_sel_e    ex_fwd_rs2;
 
-  // ------------------------------------------------------------ pipeline control
+  // ------------------------------------------------ pipeline control -------------------------------------------------
   logic        id_hold;
   logic        ex_hold;
   logic        mem_hold;
@@ -119,7 +119,7 @@ module sparecore_core_pipeline
   logic        ex_advance;
   logic        mem_advance;
 
-  // ------------------------------------------------------------ unused
+  // ----------------------------------------------------- unused ------------------------------------------------------
   // Outputs of rv_lsu_align that a stage has no use for (an empty connection is a lint warning)
   logic        unused_mem_misaligned;
   logic [31:0] unused_mem_load_data;
@@ -127,7 +127,7 @@ module sparecore_core_pipeline
   logic [31:0] unused_wb_wdata;
   logic        unused_wb_misaligned;
 
-  // ------------------------------------------------------------ functions
+  // ---------------------------------------------------- functions ----------------------------------------------------
   // Forwarding multiplexer for one operand in EX
   function automatic logic [31:0] select_operand(
       input fwd_sel_e sel, input logic [31:0] from_id, input logic [31:0] from_mem,
@@ -140,9 +140,9 @@ module sparecore_core_pipeline
     endcase
   endfunction
 
-  // ============================================================================
+  // ===================================================================================================================
   // IF   Fetch
-  // ============================================================================
+  // ===================================================================================================================
   // The fetch unit requests instructions ahead and presents them to ID in order. Its buffer takes the place of a
   // register between IF and ID: an instruction that ID does not take is presented again in the next cycle.
 
@@ -166,9 +166,9 @@ module sparecore_core_pipeline
       .halt_i       (ex_fault_leaves || wb_data_err)
   );
 
-  // ============================================================================
+  // ===================================================================================================================
   // ID   Decode and register read
-  // ============================================================================
+  // ===================================================================================================================
 
   rv_decoder u_decoder (
       .insn_i(id.insn),
@@ -216,9 +216,9 @@ module sparecore_core_pipeline
       fault:     id.fetch_err || id_dec.illegal
   };
 
-  // ============================================================================
+  // ===================================================================================================================
   // EX   Execute
-  // ============================================================================
+  // ===================================================================================================================
 
   // Operands: the values read in ID, or newer ones from MEM or WB (forwarding). Two things make the forwarded values
   // safe to use:
@@ -265,9 +265,9 @@ module sparecore_core_pipeline
       fault:        ex_fault
   };
 
-  // ============================================================================
+  // ===================================================================================================================
   // MEM  Data request
-  // ============================================================================
+  // ===================================================================================================================
   // Loads and stores send their request here; every other instruction passes through. The response arrives when the
   // instruction is in WB.
 
@@ -295,9 +295,9 @@ module sparecore_core_pipeline
       .load_data_o   (unused_mem_load_data)
   );
 
-  // ============================================================================
+  // ===================================================================================================================
   // WB   Data response, register write, retirement
-  // ============================================================================
+  // ===================================================================================================================
 
   assign wb_is_access = wb_pipe.is_load || wb_pipe.is_store;
 
@@ -327,9 +327,9 @@ module sparecore_core_pipeline
   assign wb_rd_wdata = wb_pipe.is_load ? wb_load_data : wb_pipe.result;
   assign wb_rf_we    = wb_retire && wb_pipe.rd_we;
 
-  // ============================================================================
+  // ===================================================================================================================
   // Data hazards
-  // ============================================================================
+  // ===================================================================================================================
   // An instruction needs a register that an older one in the pipeline has not written yet. The hazard unit compares
   // register numbers and gives two answers:
   //   id_hazard_stall  the value cannot be had in time: ID must wait
@@ -364,9 +364,9 @@ module sparecore_core_pipeline
       .fwd_rs2_o  (ex_fwd_rs2)
   );
 
-  // ============================================================================
+  // ===================================================================================================================
   // Pipeline control
-  // ============================================================================
+  // ===================================================================================================================
   // What happens to the instruction in each stage at the end of the cycle (core-pipeline.md sections 5.2 and 5.3):
   //
   //   event in this cycle           | ID    | EX    | MEM   | WB
@@ -407,9 +407,9 @@ module sparecore_core_pipeline
   assign ex_advance  = ex_pipe.valid && !ex_hold && !ex_flush;
   assign mem_advance = mem_pipe.valid && !mem_hold && !mem_flush;
 
-  // ============================================================================
+  // ===================================================================================================================
   // Pipeline registers
-  // ============================================================================
+  // ===================================================================================================================
   // Each register follows the same rule: keep the content while the stage holds, else take what the stage before hands
   // over, which may be a bubble.
 
@@ -444,9 +444,9 @@ module sparecore_core_pipeline
     end
   end
 
-  // ============================================================================
+  // ===================================================================================================================
   // Retire report
-  // ============================================================================
+  // ===================================================================================================================
   // One record per retired instruction, and one when the core halts. No halted state is needed: at the halt record the
   // stages behind WB are empty or are being flushed, and the fetch unit delivers nothing more until reset.
 
@@ -480,9 +480,9 @@ module sparecore_core_pipeline
       .rvfi_o     (rvfi_o)
   );
 
-  // ============================================================================
+  // ===================================================================================================================
   // Assertions
-  // ============================================================================
+  // ===================================================================================================================
   // No reset qualifier is needed: in reset every valid bit is 0, and the testbench applies reset only once, before the
   // first request.
 
