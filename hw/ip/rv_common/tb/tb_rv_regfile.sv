@@ -57,15 +57,14 @@ module tb_rv_regfile;
     end else $display("PASS %s", name);
   endtask
 
-  // Advance to just after the next posedge, so drv_* changes never race the
-  // registering always_ff.
+  // Advance to just after the next posedge, so drv_* changes never race the registering always_ff.
   task automatic tick;
     @(posedge clk);
     #1;
   endtask
 
-  // Issue a write request for one cycle; the write lands at the second
-  // posedge after the call (one for the register stage, one in the DUT).
+  // Issue a write request for one cycle; the write lands at the second posedge after the call (one for the register
+  // stage, one in the DUT).
   task automatic write_reg(input logic [4:0] a, input logic [31:0] d);
     drv_we    = 1'b1;
     drv_waddr = a;
@@ -113,8 +112,7 @@ module tb_rv_regfile;
     repeat (2) tick;
     check("no write when we=0", rdata1, 32'hdeadbeef);
 
-    // Read in the write cycle returns the old value, next cycle the new one.
-    // x7 is first given a known old value.
+    // Read in the write cycle returns the old value, next cycle the new one. x7 is first given a known old value.
     write_reg(5'd7, 32'h0000_0001);
     drv_raddr1 = 5'd7;
     drv_we     = 1'b1;

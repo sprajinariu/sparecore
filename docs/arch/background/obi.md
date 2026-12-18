@@ -60,17 +60,17 @@ Optional signals not used here include transaction IDs, a response-side ready (`
 
 **Read, fastest case.** Memory accepts immediately and answers on the next cycle.
 
-![Fastest read](figures/obi-read-fast.svg)
+![Fastest read](../figures/obi-read-fast.svg)
 
 **Read, busy memory.** Memory withholds grant until it can accept. The core keeps the request steady. The answer can then come any number of cycles later.
 
-![Busy memory](figures/obi-read-wait.svg)
+![Busy memory](../figures/obi-read-wait.svg)
 
 From the core's point of view these two cases are identical — a request was accepted and a response eventually arrived. This is what allows caches to be inserted later without changing the core.
 
 **Pipelined reads.** The core issues a new address every cycle while earlier answers are in flight. Three requests go out on consecutive cycles; three responses return on the following cycles.
 
-![Pipelined reads](figures/obi-read-pipelined.svg)
+![Pipelined reads](../figures/obi-read-pipelined.svg)
 
 ## 5. Rules
 
@@ -95,7 +95,7 @@ A core fetching one instruction at a time needs neither bursts nor reordering; a
 
 ## 7. Use in this project
 
-The core has two OBI manager ports: one for instruction fetch, one for loads and stores. What is connected behind them changes between phases; the core's ports do not (the core itself is replaced in Phase 1).
+The core has two OBI manager ports: one for instruction fetch, one for loads and stores. What is connected behind them changes between phases; the core's ports do not, even when Phase 1 adds a second core.
 
 ```mermaid
 flowchart LR
@@ -110,7 +110,7 @@ flowchart LR
     M1 -. "replaced by" .-> M2
 ```
 
-In Phase 0 the memory behind both ports is a simulation-only model of a single 1 MiB RAM at `0x8000_0000`. Its latency is selected per run: *fixed* is the fastest case of section 4 (grant in the request cycle, response in the next cycle); *random* delays the grant by 0–3 cycles and the response by 1–4 cycles after the grant, which exercises the busy-memory case. An address outside the RAM gets a response with `err` set. The Phase 0 core has no exception handling yet, so instead of raising an access fault (rule 4) it stops; see [core-simple.md](core-simple.md).
+In Phase 0 the memory behind both ports is a simulation-only model of a single 1 MiB RAM at `0x8000_0000`. Its latency is selected per run: *fixed* is the fastest case of section 4 (grant in the request cycle, response in the next cycle); *random* delays the grant by 0–3 cycles and the response by 1–4 cycles after the grant, which exercises the busy-memory case. An address outside the RAM gets a response with `err` set. The Phase 0 core has no exception handling yet, so instead of raising an access fault (rule 4) it stops; see [core-simple.md](../core-simple.md).
 
 From Phase 1, the core's performance counters record cycles lost waiting on each port. In phases 0–3 this number is close to zero; phase 4 measures how much each cache configuration reduces it relative to an uncached AXI4 memory.
 

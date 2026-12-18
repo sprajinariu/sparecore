@@ -1,0 +1,28 @@
+{"signal": [
+  {"name": "clk",   "wave": "p..........."},
+  ["stage",
+    {"name": "IF",  "wave": "====.=======", "data": ["add x3", "lw", "add x5", "beq", "A+16", "A+20", "T", "T+4", "T+8", "T+12", "T+16"]},
+    {"name": "ID",  "wave": "x===.=93====", "data": ["add x3", "lw", "add x5", "beq", "A+16", "bubble", "T", "T+4", "T+8", "T+12"]},
+    {"name": "EX",  "wave": "x.==3==33===", "data": ["add x3", "lw", "bubble", "add x5", "beq", "bubble", "bubble", "T", "T+4", "T+8"]},
+    {"name": "MEM", "wave": "x..==3==33==", "data": ["add x3", "lw", "bubble", "add x5", "beq", "bubble", "bubble", "T", "T+4"]},
+    {"name": "WB",  "wave": "x...==3==33=", "data": ["add x3", "lw", "bubble", "add x5", "beq", "bubble", "bubble", "T"]}
+  ],
+  ["instr_obi",
+    {"name": "req",    "wave": "1...01......"},
+    {"name": "addr",   "wave": "====x=======", "data": ["A", "A+4", "A+8", "A+12", "A+16", "A+20", "T", "T+4", "T+8", "T+12", "T+16"]},
+    {"name": "gnt",    "wave": "1...01......"},
+    {"name": "rvalid", "wave": "01...01....."},
+    {"name": "rdata",  "wave": "x====x=9====", "data": ["add x3", "lw", "add x5", "beq", "A+16", "A+20", "T", "T+4", "T+8", "T+12"]}
+  ],
+  ["data_obi",
+    {"name": "req",    "wave": "0...10......"},
+    {"name": "addr",   "wave": "x...=x......", "data": ["x3+0"]},
+    {"name": "gnt",    "wave": "0...10......"},
+    {"name": "rvalid", "wave": "0....10....."},
+    {"name": "rdata",  "wave": "x....=x.....", "data": ["word"]}
+  ],
+  {"name": "redirect", "wave": "0.....10...."},
+  {"name": "rvfi_o.valid", "wave": "0...1.01.0.1"}
+],
+ "head": {"text": "add, lw, dependent add, taken beq: fwd profile, fastest memory (yellow: bubble, red: flushed or discarded)", "tick": 0},
+ "config": {"hscale": 2}}

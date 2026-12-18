@@ -10,12 +10,17 @@ filesets:
     files:
       - sv/obi_mem_model.sv
     file_type: systemVerilogSource
+  obi_check:
+    files:
+      - sv/obi_req_check.sv
+    file_type: systemVerilogSource
   tb_obi_mem_model:
     files: [tb/tb_obi_mem_model.sv]
     file_type: systemVerilogSource
   tb_top:
     depend:
       - sparecore:core:simple
+      - sparecore:core:pipeline
     files: [sv/tb_top.sv]
     file_type: systemVerilogSource
 
@@ -28,6 +33,10 @@ parameters:
     datatype: int
     paramtype: plusarg
     description: "Seed for the random memory latencies"
+  CFG_NAME:
+    datatype: str
+    paramtype: vlogparam
+    description: "Build profile of the program testbench: simple, stall or fwd"
 
 targets:
   default:
@@ -41,13 +50,14 @@ targets:
       verilator:
         mode: cc
         verilator_options: ["--binary", "--timing", "--timescale", "1ns/1ps", "-Wno-TIMESCALEMOD", "-Wno-lint", "-Wno-style"]
-  # Program testbench: one binary, run by py/run_tests.py with plusargs
-  # (+HEX, +TOHOST, ...; docs/arch/test-flow.md section 3.1). Not a sim_*
+  # Program testbench: one binary per build profile (CFG_NAME), run by py/run_tests.py with plusargs
+  # (+HEX, +TOHOST, ...; docs/arch/background/test-flow.md section 3.1). Not a sim_*
   # target, so make test-ip does not run it. Built by make sim-build.
   sim:
     default_tool: verilator
-    filesets: [mem_model, tb_top]
+    filesets: [mem_model, obi_check, tb_top]
     toplevel: tb_top
+    parameters: [CFG_NAME]
     tools:
       verilator:
         mode: binary

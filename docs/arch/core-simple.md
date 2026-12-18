@@ -1,6 +1,6 @@
 # Simple core — non-pipelined RV32I core
 
-The simple core is a non-pipelined RV32I processor that executes one instruction at a time. A small state machine steps each instruction through fetch, execute and, for loads and stores, a memory access; with the fastest memory this takes 3 clock cycles for most instructions and 5 for loads and stores. The core reaches memory through two OBI ports, one for instructions and one for data, and reports every retired instruction on a trace output. It is the Phase 0 core of this project (module `sparecore_core_simple`); Phase 1 replaces it with a 5-stage pipeline built from the same blocks.
+The simple core is a non-pipelined RV32I processor that executes one instruction at a time. A small state machine steps each instruction through fetch, execute and, for loads and stores, a memory access; with the fastest memory this takes 3 clock cycles for most instructions and 5 for loads and stores. The core reaches memory through two OBI ports, one for instructions and one for data, and reports every retired instruction on a trace output. It is the Phase 0 core of this project (module `sparecore_core_simple`); Phase 1 adds a 5-stage pipeline built from the same blocks and keeps this core as the baseline to compare it with.
 
 ## Contents
 
@@ -26,7 +26,7 @@ Its building blocks — instruction decoder, register file, ALU, branch comparat
 
 ### 2.1 The steps of an instruction
 
-Executing an instruction ([rv32i-isa.md](rv32i-isa.md)) means performing some of these steps:
+Executing an instruction ([rv32i-isa.md](background/rv32i-isa.md)) means performing some of these steps:
 
 | Step | What happens | Needed by |
 |---|---|---|
@@ -50,7 +50,7 @@ Executing an instruction ([rv32i-isa.md](rv32i-isa.md)) means performing some of
 
 ### 2.3 Why multi-cycle
 
-OBI ([obi.md](obi.md)) returns read data at the earliest one cycle after the request is granted. A single-cycle core needs its instruction in the same cycle it asks for it, which OBI cannot deliver. A multi-cycle core waits in a state until the response arrives. Because it waits for the response instead of counting cycles, the same core works with any memory latency; the random-latency mode of the memory model checks this.
+OBI ([obi.md](background/obi.md)) returns read data at the earliest one cycle after the request is granted. A single-cycle core needs its instruction in the same cycle it asks for it, which OBI cannot deliver. A multi-cycle core waits in a state until the response arrives. Because it waits for the response instead of counting cycles, the same core works with any memory latency; the random-latency mode of the memory model checks this.
 
 Loads and stores get their own `MEM` state instead of sending the data request straight from `EXEC`. The address and store data are captured at the end of `EXEC`, so in `MEM` the request comes from registers: it stays stable for as long as memory withholds the grant (OBI rule 1), and the path from the register file through the ALU does not reach the memory port. The price is one cycle per load or store.
 
@@ -70,7 +70,7 @@ A pipeline is faster, but it brings hazards, which are the topic of Phase 1. Bui
 |---|---|---|---|
 | `clk_i` | input | `logic` | Clock; all state changes on the rising edge |
 | `rst_ni` | input | `logic` | Reset, active low, asynchronous assertion |
-| `instr_obi` | `obi_if.manager` | `obi_if` interface (signals as in [obi.md](obi.md) §3) | Instruction fetch port |
+| `instr_obi` | `obi_if.manager` | `obi_if` interface (signals as in [obi.md](background/obi.md) §3) | Instruction fetch port |
 | `data_obi` | `obi_if.manager` | `obi_if` interface | Load and store port |
 | `rvfi_o` | output | `sparecore_pkg::rvfi_t` (packed structure) | Retire report, one record per retired instruction |
 
@@ -80,7 +80,7 @@ A pipeline is faster, but it brings hazards, which are the topic of Phase 1. Bui
 
 On both ports the core has at most one request outstanding and holds every request stable until it is granted (OBI rule 1).
 
-**Retire output fields.** `rvfi_o` uses RVFI field names. RVFI (RISC-V Formal Interface) is a de facto convention defined by the riscv-formal project, not a RISC-V International specification; many open cores provide it so that riscv-formal can check them. RVFI lists separate signals named `rvfi_<field>`; this core groups the same fields in one structure. It provides the subset a single-issue, machine-mode-only core without interrupts needs: the RVFI fields `halt`, `intr`, `mode` and `ixl` are omitted, and the CSR fields arrive with CSRs in Phase 2. `rvfi_o` reports each instruction as it retires; the testbench turns it into the retire trace ([test-flow.md](test-flow.md) §2.6).
+**Retire output fields.** `rvfi_o` uses RVFI field names. RVFI (RISC-V Formal Interface) is a de facto convention defined by the riscv-formal project, not a RISC-V International specification; many open cores provide it so that riscv-formal can check them. RVFI lists separate signals named `rvfi_<field>`; this core groups the same fields in one structure. It provides the subset a single-issue, machine-mode-only core without interrupts needs: the RVFI fields `halt`, `intr`, `mode` and `ixl` are omitted, and the CSR fields arrive with CSRs in Phase 2. `rvfi_o` reports each instruction as it retires; the testbench turns it into the retire trace ([test-flow.md](background/test-flow.md) §2.6).
 
 | Field | Width | Meaning |
 |---|---|---|
@@ -119,10 +119,12 @@ The decoder turns each instruction into a set of controls: which ALU operation, 
 | `jalr` | `rs1` | imm | Target, bit 0 cleared | PC + 4 | Target |
 | `fence` | — | — | — | Nothing | PC + 4 |
 
+Everything in this table up to the ALU result and the branch decision, together with the check for misaligned addresses, is one module, `sparecore_execute`. It has no registers. The retire report of section 3 is a second one, `sparecore_retire_report`. The pipeline core uses the same two modules.
+
 Design choices:
 
 - **One ALU, used three ways.** It computes arithmetic results, load/store addresses and jump/branch targets; no instruction needs more than one of these. A separate comparator evaluates the branch condition on `rs1` and `rs2`, so a branch computes its target and its condition in the same cycle. A separate adder computes PC + 4.
-- **Instruction register.** OBI read data is valid only in the response cycle ([obi.md](obi.md) §3), but the instruction is needed until it retires. The core captures it on the response.
+- **Instruction register.** OBI read data is valid only in the response cycle ([obi.md](background/obi.md) §3), but the instruction is needed until it retires. The core captures it on the response.
 - **Register file.** Two combinational read ports and one write port; `x0` reads as zero. Registers are read during execute and written at the end of the cycle in which the instruction retires.
 - **Load/store alignment.** For a store it moves the data into the byte lanes of its address and sets the byte enables. For a load it selects the byte or halfword from its lane and sign- or zero-extends it. It also flags misaligned addresses.
 - **Two OBI ports.** The pipeline needs separate instruction and data ports, because it fetches and accesses data in the same cycle. This core never uses both in the same cycle, but it has the same ports, so the testbench and memory model carry over to Phase 1 unchanged.
@@ -161,7 +163,7 @@ stateDiagram-v2
 
 An instruction *retires* in the cycle its results are written; in that cycle `rvfi_o.valid` is high and `rvfi_o.trap` low. A store retires when memory has acknowledged the write.
 
-**Halting.** The core stops in `HALT` when an instruction cannot be executed. In the cycle the problem is detected, `rvfi_o` reports the instruction with `valid` and `trap` both high, `order` equal to the number of instructions retired so far, and only `valid`, `trap`, `order`, `insn` and `pc_rdata` set (`insn` is 0 if the fetch failed) and every other field 0, so no register write or memory access; then the core stays in `HALT` until reset. The program testbench reports this as `TEST FAIL trap` ([test-flow.md](test-flow.md) §3.2).
+**Halting.** The core stops in `HALT` when an instruction cannot be executed. In the cycle the problem is detected, `rvfi_o` reports the instruction with `valid` and `trap` both high, `order` equal to the number of instructions retired so far, and only `valid`, `trap`, `order`, `insn` and `pc_rdata` set (`insn` is 0 if the fetch failed) and every other field 0, so no register write or memory access; then the core stays in `HALT` until reset. The program testbench reports this as `TEST FAIL trap` ([test-flow.md](background/test-flow.md) §3.2).
 
 | Condition | Detected in |
 |---|---|
@@ -173,7 +175,7 @@ An instruction *retires* in the cycle its results are written; in that cycle `rv
 
 ### 5.2 Timing: one `add` and one `lw`
 
-The figure shows `add x3, x1, x2` followed by `lw x4, 0(x5)` with the fastest memory: grant in the request cycle, response in the next cycle.
+The figure shows [`add x3, x1, x2`](background/rv32i-isa.md#r-type-instructions) followed by [`lw x4, 0(x5)`](background/rv32i-isa.md#i-type-instructions) with the fastest memory: grant in the request cycle, response in the next cycle.
 
 ![add then lw, fastest memory](figures/core-simple-add-lw.svg)
 
@@ -206,7 +208,7 @@ Slower memory adds cycles: each cycle the grant is delayed adds one cycle in `FE
 
 ## 6. Configuration
 
-The core has one parameter, `BOOT_ADDR` (section 3). It has no switchable features; build-time configuration profiles arrive with the Phase 1 pipeline.
+The core has one parameter, `BOOT_ADDR` (section 3). It has no switchable features of its own. It is the build profile `simple` of the make targets (`CFG=simple`), the reference that the pipeline profiles `stall` and `fwd` are compared with; the profiles are described in [core-pipeline.md](core-pipeline.md) §6.
 
 ## 7. Performance
 
@@ -216,21 +218,21 @@ CPI = ⅔ × 3 + ⅓ × 5 ≈ 3.7
 
 A 5-stage pipeline aims at a CPI close to 1, so for the same program it needs roughly a quarter of the cycles. In exchange for the extra cycles, the simple core has the smallest control logic: one state machine and no logic for hazards between overlapping instructions.
 
-The core has no performance counters; the standard counters `mcycle` (cycles) and `minstret` (instructions retired) arrive with the Phase 1 pipeline. In Phase 0, the number of instructions is the number of lines in the retire trace.
+The core has no performance counters; the standard counters `mcycle` (cycles) and `minstret` (instructions retired) arrive later in Phase 1. In Phase 0, the number of instructions is the number of lines in the retire trace.
 
 ## 8. Limitations
 
 - **No CSRs.** The `Zicsr` instructions are not implemented and stop the core (Phase 2).
-- **No exceptions.** Every condition that RISC-V turns into an exception stops the core instead (section 5.1): unsupported instructions (`ecall`, `ebreak`, `fence.i`, CSR instructions, any illegal encoding), misaligned loads and stores, misaligned jump and branch targets, and error responses on either port. Exception handling arrives in Phase 2.
+- **No exceptions.** Every condition that RISC-V turns into an exception stops the core instead (section 5.1): unsupported instructions ([`ecall`](background/rv32i-isa.md#i-type-instructions), [`ebreak`](background/rv32i-isa.md#i-type-instructions), `fence.i`, CSR instructions, any illegal encoding), misaligned loads and stores, misaligned jump and branch targets, and error responses on either port. Exception handling arrives in Phase 2.
 - **No interrupts.**
-- **`fence` is a no-op.** This is correct for this core: it performs one memory access at a time, in program order, and has no caches.
+- **[`fence`](background/rv32i-isa.md#i-type-instructions) is a no-op.** This is correct for this core: it performs one memory access at a time, in program order, and has no caches.
 - **`fence.i` is not supported** (`Zifencei`, Phase 2).
 - **One instruction at a time.** CPI is 3 to 5 at best.
 - **No performance counters.**
 
 ## 9. References
 
-- This project: [rv32i-isa.md](rv32i-isa.md) (the instructions), [obi.md](obi.md) (the memory ports), [test-flow.md](test-flow.md) (how programs run and how results and the trace are reported).
+- This project: [rv32i-isa.md](background/rv32i-isa.md) (the instructions), [obi.md](background/obi.md) (the memory ports), [test-flow.md](background/test-flow.md) (how programs run and how results and the trace are reported).
 - RISC-V International, *The RISC-V Instruction Set Manual, Volume I: Unprivileged ISA*.
 - D. Patterson and J. Hennessy, *Computer Organization and Design, RISC-V Edition*, chapter 4 (datapath, control and pipelining).
 - S. Harris and D. Harris, *Digital Design and Computer Architecture, RISC-V Edition*, chapter 7 (single-cycle, multicycle and pipelined processors).

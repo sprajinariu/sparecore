@@ -1,0 +1,7 @@
+# Expected result of the hazard programs that do not end in TEST PASS:
+# <name> <expected result line (full)> (docs/arch/background/test-flow.md
+# section 3.2). The programs stop the core (docs/arch/core-pipeline.md
+# section 5.3).
+halt_shadow_store TEST FAIL trap pc=80000014 insn=00000000
+err_shadow_store TEST FAIL trap pc=80000018 insn=0003ae03
+err_shadow_fault TEST FAIL trap pc=8000000c insn=0003ae03

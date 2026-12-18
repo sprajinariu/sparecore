@@ -2,9 +2,8 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// 32x32 register file: two combinational read ports, one write port.
-// x0 reads as zero and ignores writes. There is no write-to-read bypass:
-// a read in the cycle of a write returns the old value.
+// 32x32 register file: two combinational read ports, one write port. x0 reads as zero and ignores writes. There is no
+// write-to-read bypass: a read in the cycle of a write returns the old value.
 module rv_regfile (
     input  logic        clk_i,
     input  logic        rst_ni,

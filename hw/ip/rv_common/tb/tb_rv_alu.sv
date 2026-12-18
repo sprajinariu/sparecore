@@ -6,9 +6,8 @@
 module tb_rv_alu;
   import rv32i_pkg::*;
 
-  // The DUT is combinational and has no clock, so the testbench is stimulus
-  // driven: drive, wait #1, check. drv_* are set with blocking = and fed to
-  // the DUT through continuous assignments.
+  // The DUT is combinational and has no clock, so the testbench is stimulus driven: drive, wait #1, check. drv_* are
+  // set with blocking = and fed to the DUT through continuous assignments.
   alu_op_e     drv_op = ALU_ADD;
   logic [31:0] drv_a = '0;
   logic [31:0] drv_b = '0;

@@ -16,11 +16,11 @@
 
 | Concept | Where it is taught |
 |---|---|
-| Pipelining, pipeline registers, CPI, pipeline fill | `docs/arch/pipelining.md` |
-| Structural, data and control hazards; stalls, bubbles, flushes; forwarding; load-use hazard; predict-not-taken | `docs/arch/pipelining.md` |
+| Pipelining, pipeline registers, CPI, pipeline fill | `docs/arch/background/pipelining.md` |
+| Structural, data and control hazards; stalls, bubbles, flushes; forwarding; load-use hazard; predict-not-taken | `docs/arch/background/pipelining.md` |
 | This core's pipeline: stages, memory timing, hazard handling, precise halt, profiles | `docs/arch/core-pipeline.md` |
-| Fetch unit: requests in flight, fetch buffer, discarding after a redirect | `docs/arch/fetch.md` |
-| Hazard unit: stall and forwarding decisions | `docs/arch/hazard.md` |
+| Fetch unit: requests in flight, fetch buffer, discarding after a redirect | `docs/arch/blocks/fetch.md` |
+| Hazard unit: stall and forwarding decisions | `docs/arch/blocks/hazard.md` |
 | Build-time configuration profiles | `docs/arch/core-pipeline.md` §6 |
 
 ## Global Constraints
@@ -29,7 +29,7 @@
 - RTL: `logic` only, `always_ff`/`always_comb`, `unique case` + `default`, named ports, `_i`/`_o`, `clk_i`, `rst_ni`, SPDX header, lint-clean under `verilator -Wall -Wno-UNUSED` and verible.
 - Profile names, exactly: `simple`, `stall`, `fwd`. Default `CFG=fwd`.
 - Core interface unchanged (contract C1): `clk_i`, `rst_ni`, `obi_if.manager instr_obi`, `obi_if.manager data_obi`, `output sparecore_pkg::rvfi_t rvfi_o`, parameter `BOOT_ADDR`. The pipeline core adds only parameter `CFG`.
-- Retire trace format unchanged (C3, `docs/arch/test-flow.md` §3.3). Expected results in `sw/smoke/expected.txt` unchanged for every profile (C4).
+- Retire trace format unchanged (C3, `docs/arch/background/test-flow.md` §3.3). Expected results in `sw/smoke/expected.txt` unchanged for every profile (C4).
 - `hw/ip/rv_common/*` blocks are reused unchanged. `rv_regfile` keeps "no write-to-read bypass"; the pass-through needed by the pipeline lives in the pipeline core.
 - No test may be weakened or excluded to make the pipeline pass. `sw/isa/exclusions.txt` is not touched.
 - Every new make target goes in `make help` and the `CLAUDE.md` make-target table; every new doc in `docs/arch/README.md`.
@@ -49,7 +49,7 @@
 
 **Files:**
 - Create: `sw/hazard/*.S` (the hazard programs listed in Step 3; sources only, Task 4 adds the build rule)
-- Create: `docs/arch/pipelining.md` (background template), `docs/arch/core-pipeline.md`, `docs/arch/fetch.md`, `docs/arch/hazard.md` (design template), WaveDrom sources and SVGs in `docs/arch/figures/` as needed
+- Create: `docs/arch/background/pipelining.md` (background template), `docs/arch/core-pipeline.md`, `docs/arch/blocks/fetch.md`, `docs/arch/blocks/hazard.md` (design template), WaveDrom sources and SVGs in `docs/arch/figures/` as needed
 - Modify: `docs/arch/README.md` (rows 5–8, "Phase 1")
 
 **Interfaces:**
@@ -123,12 +123,12 @@ module sparecore_hazard #(parameter bit FORWARDING = 1'b1) (
   input  logic       mem_valid_i, input logic mem_rd_we_i, input logic [4:0] mem_rd_i,
   input  logic       wb_valid_i,  input logic wb_rd_we_i,  input logic [4:0] wb_rd_i,
   output logic       stall_id_o,              // hold ID, insert a bubble into EX
-  output sparecore_pipe_pkg::fwd_sel_e fwd_a_o, fwd_b_o  // EX operand sources (FWD_NONE when FORWARDING=0)
+  output sparecore_pipe_pkg::fwd_sel_e fwd_rs1_o, fwd_rs2_o  // sources of the rs1 and rs2 values in EX (FWD_NONE when FORWARDING=0)
 );
 ```
 - Rules (a "match" requires valid, `rd_we`, `rd != 0`, and equal register numbers):
-  - `FORWARDING=0`: `stall_id_o` if an ID source matches EX or MEM. `fwd_*_o = FWD_NONE`.
-  - `FORWARDING=1`: `stall_id_o` only if an ID source matches EX and `ex_late_i`. `fwd_a_o` = `FWD_MEM` if `ex_rs1_i` matches MEM, else `FWD_WB` if it matches WB, else `FWD_NONE` (MEM wins: it is younger). Same for `fwd_b_o` with `ex_rs2_i`.
+  - `FORWARDING=0`: `stall_id_o` if an ID source matches EX or MEM. `fwd_rs*_o = FWD_NONE`.
+  - `FORWARDING=1`: `stall_id_o` only if an ID source matches EX and `ex_late_i`. `fwd_rs1_o` = `FWD_MEM` if `ex_rs1_i` matches MEM, else `FWD_WB` if it matches WB, else `FWD_NONE` (MEM wins: it is younger). Same for `fwd_rs2_o` with `ex_rs2_i`.
   - WB is never a stall reason: the pipeline core passes the WB write through to the ID register read.
 
 - [ ] **Step 1: Write `tb_sparecore_hazard`**: one directed case per row of the two decision tables in `hazard.md` for each `FORWARDING` value (two instances), plus: `x0_never_hazard` (rd = 0 with `rd_we`), `invalid_stage_ignored`, `mem_beats_wb` (both match), `rs1_and_rs2_differ` (rs1 from MEM, rs2 from WB). (That a late instruction in MEM is never a forwarding source cannot be seen at this interface; the core asserts it in Task 6.) Then 10 000 random cases against a reference function written from the rules above.
@@ -170,7 +170,7 @@ module sparecore_core_pipeline import rv32i_pkg::*; #(
 
 - [ ] **Step 1: Unknown profile.** Add to `Makefile`: any target using `CFG` first checks `$(CFG)` is one of `simple stall fwd`, else `$(error unknown CFG '$(CFG)': use simple, stall or fwd)`. Run `make sim-build CFG=fast` → that error, exit non-zero.
 - [ ] **Step 2: Profiles with the simple core.** Write `sparecore_cfg_pkg`, the `tb_top` generate (the pipeline branch may be stubbed with `$fatal` until Step 4), the make plumbing. Run `make test-smoke test-isa CFG=simple` and `make test-isa CFG=simple MEM_LAT=random SEEDS=3` → all pass, as on `main`.
-- [ ] **Step 3: Write the failing check for precise halt.** `tb_top` counts granted data requests and retired loads and stores. At the halt record (counting that cycle's grant too), granted minus retired must be 0, or 1 when that cycle carries a data response with `err` (the halting instruction's own access). The testbench then keeps running for 16 cycles, in which a data grant or a further `rvfi.valid` is an error, and only then prints the unchanged `TEST FAIL trap` line; `end_sim` still reports the cycle of the halt record. A violation is `$fatal` with the message `data access younger than the halting instruction`, and no result line, so the runner reports ERROR. Note the check in `test-flow.md` §5. Add the build rule for `sw/hazard/` and `sw/hazard/expected.txt` with the trap lines of `halt_shadow_store` and `err_shadow_store`. Once the pipeline passes (Step 5), prove the check works: temporarily let MEM send its request while WB waits or halts, see both programs reported as ERROR, and revert.
+- [ ] **Step 3: Write the failing check for precise halt.** `tb_top` counts granted data requests and retired loads and stores. At the halt record (counting that cycle's grant too), granted minus retired must be 0, or 1 when that cycle carries a data response with `err` (the halting instruction's own access). The testbench then keeps running for 16 cycles, in which a data grant or a further `rvfi.valid` is an error, and only then prints the unchanged `TEST FAIL trap` line; `end_sim` still reports the cycle of the halt record. A violation is `$fatal` with the message `data access younger than the halting instruction`, and no result line, so the runner reports ERROR. Note the check in `test-flow.md` §5. Add the build rule for `sw/hazard/` and `sw/hazard/expected.txt` with the trap lines of `halt_shadow_store` and `err_shadow_store`. Once the pipeline passes (Step 5), prove the check works: two temporary mutations, each reverted afterwards. (a) MEM sends its request while WB still waits for a response: `err_shadow_store` must be reported as ERROR. (b) As (a), and a faulting instruction leaving EX no longer flushes ID or stops fetching: `halt_shadow_store` must be reported as ERROR too. Mutation (a) alone cannot trip `halt_shadow_store`, because its store is flushed in ID.
 - [ ] **Step 4: Implement `sparecore_core_pipeline`** with `CFG.forwarding` ignored (stall-only; hazard unit at `FORWARDING=0`):
   - ID: decoder on the fetch output; register file read with WB pass-through (if WB writes `rd` this cycle and `rd` is a source, use the WB value).
   - EX: ALU, branch compare, jump target, misalignment checks; a taken branch/`jal`/`jalr` raises `redirect` and flushes ID (bubble into EX next cycle).
@@ -192,11 +192,12 @@ module sparecore_core_pipeline import rv32i_pkg::*; #(
 **Interfaces:**
 - Produces: `tb_top` prints `CYCLES <n>` on its own line just before the result line, `n` = number of cycles from reset release to the end of the run. `run_tests.py --cfg <profile> --cycles <file>`: when `--mem-lat fixed`, a test listed in the file for that profile must print exactly that `CYCLES` value, else status `CYCLES` (non-zero exit) with expected and actual in the result column. File format: `<name> <profile> <cycles>`, `#` comments.
 
-- [ ] **Step 1: Write `cycles.txt`** from the "Hazard programs: expected cycles" table of `core-pipeline.md` (Task 1) for `stall` (and `fwd`, used from Task 6). The two programs that halt have no cycle entry.
+- [ ] **Step 1: Write `cycles.txt`** from the "Hazard programs: expected cycles" table of `core-pipeline.md` (Task 1) for `stall` (and `fwd`, used from Task 6). The programs that halt have no cycle entry.
 - [ ] **Step 2: Run** `make test-hazard CFG=stall` → fails: `CYCLES` lines missing (status `CYCLES` or ERROR).
 - [ ] **Step 3: Implement** the `CYCLES` line, the runner options and `test-hazard` (`$(RUNNER) --cfg $(CFG) --expect sw/hazard/expected.txt --cycles sw/hazard/cycles.txt --elf 'build/sw/hazard/*.elf'`; `cycles.txt` is only applied at `MEM_LAT=fixed`).
 - [ ] **Step 4: Run** `make test-hazard CFG=stall` → all ok. If a cycle count differs, decide with `make run` and the trace whether the doc's hand derivation or the RTL is wrong; fix the wrong one, never the check. `make test-hazard CFG=stall MEM_LAT=random SEEDS=3` → all pass. `make test-hazard CFG=simple` → all pass (no cycle entries for `simple`).
-- [ ] **Step 5: Commit** `git commit -m "Check hazard programs against expected cycle counts"`.
+- [ ] **Step 5: Program order and loose ends** (from the Task 4 review). `tb_top` checks on every record, the halt record included, that `pc_rdata` equals the `pc_wdata` of the record before (the first equals `BOOT_ADDR`) and that `order` counts up from 0 without a gap; a violation is `$fatal` with the message `retired out of program order` and no result line. `order` alone cannot show a lost instruction, because the core counts it itself. Add `sw/hazard/err_shadow_fault.S`: a load with an error response, a `nop`, then `.word 0`, so that a faulting instruction is in EX in the cycle of the data error; the load must be the one reported. `CFG` must be a single name: `CFG="stall fast"` is an error. State in the comment of the leaked-access check that its allowance of 1 assumes one data access in flight.
+- [ ] **Step 6: Commit** `git commit -m "Check hazard programs against expected cycle counts and program order"`.
 
 ---
 
@@ -207,7 +208,7 @@ module sparecore_core_pipeline import rv32i_pkg::*; #(
 
 **Interfaces:**
 - Consumes: `sparecore_hazard #(.FORWARDING(CFG.forwarding))`, `fwd_sel_e`.
-- Produces: EX operand A and B (ALU, branch compare, store data) taken from MEM's result or WB's write value per `fwd_a_o`/`fwd_b_o`. Loads are `ex_late_i`.
+- Produces: the `rs1` and `rs2` values in EX (used by the ALU, the branch comparator and the store data), taken from MEM's result or WB's write value per `fwd_rs1_o`/`fwd_rs2_o`. Loads are `ex_late_i`.
 
 - [ ] **Step 1: Run** `make test-hazard CFG=fwd` → fails on `CYCLES` for the hazard programs (forwarding not wired yet, so the `fwd` counts are not met).
 - [ ] **Step 2: Implement** the forwarding muxes and connect `CFG.forwarding`. When EX is held (MEM waits for its grant) while the WB instruction it forwards from retires, the value is gone the next cycle: EX captures forwarded values into its operand registers while it is held. Add an immediate assertion in the core: a late instruction in MEM is never selected as a forwarding source.
@@ -224,7 +225,7 @@ module sparecore_core_pipeline import rv32i_pkg::*; #(
 
 **Interfaces:**
 - Produces:
-  - `make test-trace-eq CFG=<stall|fwd> [MEM_LAT=...] [SEEDS=...]`: runs rv32ui and the hazard suite (except the two programs that halt) with traces for `CFG` and for `simple`, then `diff -r build/trace/simple build/trace/$(CFG)`; any difference fails.
+  - `make test-trace-eq CFG=<stall|fwd> [MEM_LAT=...] [SEEDS=...]`: runs rv32ui and the hazard suite (except the programs that halt) with traces for `CFG` and for `simple`, then `diff -r build/trace/simple build/trace/$(CFG)`; any difference fails.
   - `+PIPE=<file>`: one line per cycle with the PC (or `-`) in IF, ID, EX, MEM, WB, read hierarchically from `u_core`, plus whatever per-stage tag the builder chose in Task 4 to identify dynamic instances.
   - `make pipeview TEST=<name> [CFG=stall|fwd] [CYCLES=<from>:<to>]` (`CFG=simple` is an error: it has no stages): writes `build/pipeview/$(CFG)/<suite>/<name>.md`, an instruction × cycle markdown table: one row per dynamic instruction (PC and disassembly from `riscv-none-elf-objdump`), one column per cycle, cells `IF ID EX MEM WB`, a stalled cycle repeats the stage name, flushed instructions marked `(flushed)`. Default window: the whole run, capped at 200 cycles.
 - [ ] **Step 1: Write `test_pipeview.py`**: from a hand-written 8-cycle `+PIPE` log fixture, `test_straight_line` (5 instructions give the diagonal), `test_stall_repeats_stage`, `test_flush_marked`, `test_selfloop` (a one-instruction loop `j .` fetched 4 times gives 4 distinct rows, not 1).
@@ -239,10 +240,20 @@ module sparecore_core_pipeline import rv32i_pkg::*; #(
 ### Task 8: CI, conventions, completion
 
 **Files:**
-- Modify: `.github/workflows/ci.yml`, `CLAUDE.md` (make-target table, `CFG`, layout line mentions `hw/ip/core_pipeline`), `Makefile` (`help`), `docs/arch/test-flow.md` (trace path `build/trace/<profile>/...`, `CYCLES` line, `+PIPE`), `docs/arch/core-simple.md` §6 (points to the profiles), `docs/plans/2026-12-03-roadmap.md` (Phase 1 row: 1a done)
+- Modify: `.github/workflows/ci.yml`, `CLAUDE.md` (make-target table, `CFG`, layout line mentions `hw/ip/core_pipeline`), `Makefile` (`help`), `docs/arch/background/test-flow.md` (trace path `build/trace/<profile>/...`, `CYCLES` line, `+PIPE`), `docs/arch/core-simple.md` §6 (points to the profiles), `docs/plans/2026-12-03-roadmap.md` (Phase 1 row: 1a done)
 
-- [ ] **Step 1: CI.** For each profile in `simple stall fwd`: `test-smoke`, `test-hazard`, `test-isa`, and `test-isa MEM_LAT=random SEEDS=3`; for `stall` and `fwd`: `test-trace-eq` (fixed). Use a matrix over `CFG` or a loop in one step, builder's choice; the toolchain cache stays shared.
-- [ ] **Step 2: Docs and conventions** as listed above.
+- [ ] **Step 1: CI.** For each profile in `simple stall fwd`: `test-smoke`, `test-hazard`, `test-isa`, and `test-smoke` and `test-isa` with `MEM_LAT=random SEEDS=3`; `test-hazard MEM_LAT=random SEEDS=10` (`fwd_held` needs the seeds to reach all its cases); for `stall` and `fwd`: `test-trace-eq` (fixed, and `MEM_LAT=random SEEDS=3`). Once, not per profile: `docs-check` and the `unittest` tests in `py/tests/`. Run the profiles one after the other, because they share `build/sw/`. Use a matrix over `CFG` or a loop in one step, builder's choice; the toolchain cache stays shared.
+- [ ] **Step 2: Docs and conventions** as listed above, and the points collected by the task reviews:
+  - `CLAUDE.md`: the layout line says only `core_simple` uses a lint top; `core_pipeline` does too. `make help` and the target table say that profiles share `build/sw/` and must not run at the same time.
+  - `.claude/skills/rtl-writing/SKILL.md`: unused outputs are connected to `unused_*` signals, not left as `()`, which warns under `-Wall`.
+  - `sw/hazard/fwd_held.S`: the header states the number of seeds it needs. `sw/hazard/err_shadow_fault.S`: the header states the cycle arithmetic that puts the illegal word in EX at the error.
+  - `dv/sv/obi_mem_model.sv`: a comment where `rdata` is 0 outside a response says that `fault_held` relies on it.
+  - `hw/ip/core_pipeline/rtl/sparecore_fetch.sv`: the assertion comment on `rvalid` in reset matches what the memory model does; `docs/arch/blocks/fetch.md` says what `req` does during reset.
+  - `tb_top.sv`: an assertion per OBI port that a request stays high with the same address-phase signals until it is granted (OBI rule 1), since only the fetch unit's own testbench checks it today.
+- [ ] **Step 2b: pipeview follow-ups** from the Task 7 review:
+  - `make pipeview` checks `CYCLES` before it builds anything, and writes the table also when the program fails or halts unexpectedly; the target still exits non-zero then.
+  - A check that the testbench's numbering of instructions in IF is right, run by `make` and CI: for a few hazard programs, at fixed latency and with `MEM_LAT=random`, the rows that reach WB have the same PCs in the same order as the retire trace, and the last WB column is `CYCLES` − 1.
+  - `pipelining.md` §7: say how many cycles the `addi` is in ID instead of "repeats ID twice"; explain the second row of the final jump (its target is itself); point to `core-pipeline.md` §5.2 for why slow memory holds MEM and WB; say where the table is written and show the form of `CYCLES`. `test-flow.md` §3.4: link "halt record" to `core-pipeline.md` §5.3.
 - [ ] **Step 3: Full local run**: `make lint test-ip`, then the CI command list for all three profiles → all pass. Paste the summary tables into the PR description.
 - [ ] **Step 4: Squash** to one commit whose message names the concepts (pipelining, hazards, stalls/flushes, forwarding, precise halt, build profiles) and the outcome (profiles, test results). No `Co-Authored-By`.
 - [ ] **Step 5: Push and open the PR** after the author agrees. The PR description names the concepts introduced. Then hand over to plan 1b or 1d.

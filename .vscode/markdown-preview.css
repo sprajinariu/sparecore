@@ -6,3 +6,11 @@
   background: #ffffff;
   border-radius: 4px;
 }
+
+/* Links whose text is code, such as an instruction name that links to
+   rv32i-isa.md. The preview gives them the colour of plain code, so they do not
+   look like links; give them the link colour and an underline. */
+body a code {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: underline;
+}

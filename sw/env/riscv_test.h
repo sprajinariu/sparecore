@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Minimal riscv-tests environment for a machine-mode-only core without CSRs
-// or exception handling (docs/arch/test-flow.md section 2.5).
+// or exception handling (docs/arch/background/test-flow.md section 2.5).
 //
 // Same macro names and structure as the standard riscv-tests environment
 // env/p/riscv_test.h, so the upstream test cases build unchanged against it

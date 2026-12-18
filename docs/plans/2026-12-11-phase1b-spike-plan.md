@@ -16,9 +16,9 @@
 
 | Concept | Where it is taught |
 |---|---|
-| Instruction-set simulator (ISS), reference model | `docs/arch/spike-diff.md` |
-| Spike's commit log | `docs/arch/spike-diff.md` |
-| Trace comparison: offline vs lockstep; normalised form; what it catches and misses | `docs/arch/spike-diff.md` |
+| Instruction-set simulator (ISS), reference model | `docs/arch/background/spike-diff.md` |
+| Spike's commit log | `docs/arch/background/spike-diff.md` |
+| Trace comparison: offline vs lockstep; normalised form; what it catches and misses | `docs/arch/background/spike-diff.md` |
 
 ## Global Constraints
 
@@ -27,7 +27,7 @@
 - Spike command: RAM at `0x80000000`, size `0x100000` (`-m0x80000000:0x100000`), ISA `rv32i`, commit log on. Plan 1c adds the console region and the counter CSRs; leave one place in the script where the memory regions and ISA string are defined.
 - Normalised form (C5), one line per retired instruction: `<pc> <insn> [x<rd>=<value>] [mem <addr> [<store data>]]`, all hex, 8 digits. `x0` writes omitted. Load data is not compared (it is checked through `rd`). Spike's boot-ROM instructions (PC below `0x80000000`) dropped. Spike's log cut after the first store to the `tohost` address (from `nm`).
 - Masking rules (values that legitimately differ) live in one table in the script, each with a reason; Phase 1b has none, plan 1c adds counter CSR reads.
-- Targets compare passing programs only. Programs that end in a halt (smoke `illegal`, `misaligned`, `bus_err`, `fetch_err`, `misaligned_jump`, `fail`, `hang`, hazard `halt_shadow_store`, `err_shadow_store`) are not compared: Spike takes a trap there and the logs diverge by design.
+- Targets compare passing programs only. Programs that end in a halt (smoke `illegal`, `misaligned`, `bus_err`, `fetch_err`, `misaligned_jump`, `fail`, `hang`, hazard `halt_shadow_store`, `err_shadow_store`, `err_shadow_fault`) are not compared: Spike takes a trap there and the logs diverge by design.
 
 ## Review Focus
 
@@ -42,8 +42,8 @@
 ### Task 1: Re-read main, concept doc — checkpoint
 
 **Files:**
-- Create: `docs/arch/spike-diff.md` (background template, 8 sections)
-- Modify: `docs/arch/test-flow.md` §2.6 (point to `spike-diff.md`), `docs/arch/README.md` (new row, Phase 1)
+- Create: `docs/arch/background/spike-diff.md` (background template, 8 sections)
+- Modify: `docs/arch/background/test-flow.md` §2.6 (point to `spike-diff.md`), `docs/arch/README.md` (new row, Phase 1)
 
 - [ ] **Step 1: Re-read `main`.** `git checkout main && git pull && git checkout -b feat/phase1b-spike`. Confirm: `make test-isa CFG=fwd` passes; traces land in `build/trace/<profile>/<suite>/<name>.trace`; the trace format matches `test-flow.md` §3.3. If not, stop and report.
 - [ ] **Step 2: Write `spike-diff.md`.** Concept: what an ISS is, why a reference model catches bugs self-checking tests miss (a wrong value in a register the test never checks); Spike's boot ROM at `0x1000`; its commit log (show three real lines: an ALU op, a load, a store); the normalised form; offline vs lockstep (§6 comparison table: setup cost, speed, what each catches, why offline is enough for Phase 1); a worked mismatch example (one wrong `rd` value: both logs side by side, the report). §7: the make targets.
@@ -97,16 +97,16 @@ def main(argv) -> int   # spike_diff.py --elf E --trace T [--context N] ; exit 0
 
 **Files:**
 - Create: `tools/tests/spike_diff_negative.sh`
-- Modify: `Makefile` (`diff`, `test-diff`, `help`), `.github/workflows/ci.yml`, `CLAUDE.md` (make-target table), `docs/arch/spike-diff.md` §7 if names changed
+- Modify: `Makefile` (`diff`, `test-diff`, `help`, and the CI list: targets `ci` and `ci-profile`), `CLAUDE.md` (make-target table), `docs/arch/background/spike-diff.md` §7 if names changed
 
 **Interfaces:**
-- Produces: `make diff TEST=<name> [CFG=...] [MEM_LAT=...]` (runs the program with a trace like `make run`, then `spike_diff.py`); `make test-diff [CFG=...] [MEM_LAT=...] [SEEDS=...]` (every rv32ui program and every hazard program except the two that halt; a summary line per program; non-zero exit if any mismatch). The list of compared suites is one make variable, `DIFF_ELF`, that plan 1c extends with the kernels.
+- Produces: `make diff TEST=<name> [CFG=...] [MEM_LAT=...]` (runs the program with a trace like `make run`, then `spike_diff.py`); `make test-diff [CFG=...] [MEM_LAT=...] [SEEDS=...]` (every rv32ui program and every hazard program except those that halt; a summary line per program; non-zero exit if any mismatch). The list of compared suites is one make variable, `DIFF_ELF`, that plan 1c extends with the kernels.
 
 - [ ] **Step 1: Write `spike_diff_negative.sh`**: builds `rv32ui/add`, runs it with a trace, flips one hex digit of one `x<rd>=` value in a copy of the trace, runs `spike_diff.py` on the copy → asserts exit 1 and that the output names the PC of the changed line.
 - [ ] **Step 2: Run** it → fails (targets missing or script not wired).
 - [ ] **Step 3: Implement** the make targets; `test-diff` runs programs in parallel like the runner.
 - [ ] **Step 4: Run** `make test-diff CFG=stall`, `make test-diff CFG=fwd`, and both with `MEM_LAT=random SEEDS=3` → all clean. `tools/tests/spike_diff_negative.sh` → passes. If a program mismatches, it is a core bug (or a normaliser bug shown by the fixtures): debug with `superpowers:systematic-debugging`; never mask it.
-- [ ] **Step 5: CI**: add `make test-diff` for `stall` and `fwd` (fixed latency) and the negative self-test.
+- [ ] **Step 5: CI**: the CI command list lives in the Makefile targets `ci` and `ci-profile`, and CI runs `make ci`. Extend `ci-profile` with `make test-diff` for `stall` and `fwd` (fixed latency) and `ci` with the negative self-test; leave `ci.yml` as it is.
 - [ ] **Step 6: Commit** `git commit -m "Add Spike diff targets and CI"`.
 
 ---

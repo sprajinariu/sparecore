@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Linker script for test programs (docs/arch/test-flow.md section 2.2).
+/* Linker script for test programs (docs/arch/background/test-flow.md section 2.2).
  * One RAM region at 0x80000000, 1 MiB. .text.init comes first so that _start
  * lands on the reset address; .tohost follows, then code and data. A program
  * that does not fit in RAM fails to link.
