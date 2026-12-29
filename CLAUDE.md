@@ -6,6 +6,8 @@ sparecore is a learning project in processor architecture: an RV32 RISC-V core w
 
 Design and plans live in `docs/plans/`; the reading path for the architecture docs is `docs/arch/README.md`.
 
+**Start of a session:** read `docs/plans/STATUS.md` (which plans are done, what is next, what waits on the author) and keep it current as its §5 says.
+
 ## Environment
 
 - Host is macOS (Apple silicon) with Homebrew. CI runs on Ubuntu (GitHub Actions) with the same setup script and versions.
@@ -17,6 +19,7 @@ Design and plans live in `docs/plans/`; the reading path for the architecture do
 
 - Do not include `Co-Authored-By` trailers in commit messages.
 - **One branch per plan.** Every plan in `docs/plans/` gets its own fresh branch, created from up-to-date `main`. Do not reuse the branch of a previous plan. Naming: `feat/<topic>`, `refactor/<topic>`, `fix/<topic>`. Do not commit plan work directly to `main`. If a plan depends on an unmerged predecessor, branch from the predecessor and note the dependency in the PR description.
+- **Auto-merge.** `main` requires the CI check `test`; only squash merges are allowed. Open every PR against `main` with auto-merge on (`gh pr merge <n> --auto --squash` right after `gh pr create`): it merges as soon as CI passes, and GitHub deletes the branch. So open a PR only when its work is finished and reviewed. A branch that depends on an unmerged predecessor gets its PR only after the predecessor has merged; rebase it onto `main` first.
 - **Squash at plan completion.** When a plan is implemented and its tests pass, squash its commits into one before the PR. Verify every commit on the branch belongs to the plan; move unrelated commits to their own branch first. The squashed message describes the outcome of the plan and names the concept introduced, not only the code changed.
 - A PR description names the concept the plan introduced.
 - **Allowed on any branch** without splitting out: doc updates for the plan's own changes, small general fixes (typos, formatting, one-line bug fixes, adjacent `.gitignore` tweaks).
