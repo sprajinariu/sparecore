@@ -11,7 +11,7 @@ Design and plans live in `docs/plans/`; the reading path for the architecture do
 ## Environment
 
 - Host is macOS (Apple silicon) with Homebrew. CI runs on Ubuntu (GitHub Actions) with the same setup script and versions.
-- Run `source tools/env.sh` before running any tool (puts the pinned toolchain on `PATH`).
+- Make targets put the pinned tools (`tools/install/bin`, `.venv/bin`, `node_modules/.bin`) on `PATH` themselves. Run `source tools/env.sh` before calling a tool by hand (puts the same folders on the shell's `PATH`).
 - Simulator: Verilator 5.x. Lint: Verilator `-Wall` plus verible. Testbenches are SystemVerilog only (no UVM, no cocotb). Python is glue only (runners, trace diff, reports).
 - CI (`.github/workflows/ci.yml`) runs the setup script and make targets on every push and pull request; it caches the pinned toolchain (`tools/install`) keyed on `tools/versions.env`.
 
@@ -104,7 +104,7 @@ Full rules, the design and plan templates and the reviews: `.claude/skills/plan-
 
 ## Make targets
 
-Run `source tools/env.sh` first. `make help` prints a short version.
+Every target works from a fresh shell; `make` (or `make help`) prints a short version.
 
 | Target | Purpose | Variables |
 |---|---|---|

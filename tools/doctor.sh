@@ -5,6 +5,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PATH_BEFORE_ENV="$PATH"
 # shellcheck source=/dev/null
 . "$ROOT/tools/env.sh"
 # shellcheck source=/dev/null
@@ -151,6 +152,15 @@ ASM
 else
     printf '%-22s MISSING (no spike or no compiler)\n' "spike-run"; FAIL=1
 fi
+
+# The make targets put the tools on PATH themselves; a shell that calls them by
+# hand needs tools/env.sh. CALLER_PATH is the PATH of the shell that ran make
+# doctor (doctor.sh run directly: its own PATH before env.sh above).
+case ":${CALLER_PATH:-$PATH_BEFORE_ENV}:" in
+    *":$ROOT/tools/install/bin:"*) ;;
+    *) echo "note: this shell does not have the tools on PATH; make targets work without it, but to run" \
+            "a tool by hand (spike, verilator, riscv-none-elf-objdump, ...) run: source tools/env.sh" ;;
+esac
 
 if [ "$FAIL" -ne 0 ]; then echo "doctor: problems found"; exit 1; fi
 echo "doctor: all ok"

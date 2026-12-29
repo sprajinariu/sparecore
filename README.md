@@ -26,10 +26,11 @@ On macOS with Homebrew, or on Ubuntu 24.04:
 git clone <repository URL> sparecore
 cd sparecore
 make setup              # install the pinned tools, check out riscv-tests (builds Verilator and Spike: several minutes)
-source tools/env.sh     # put the tools on PATH, in every new shell
 make doctor             # check every tool against tools/versions.env
 make test-isa           # run riscv-tests rv32ui on the core
 ```
+
+The make targets find the tools by themselves. To call a tool by hand (`spike`, `verilator`, `riscv-none-elf-objdump`), run `source tools/env.sh` in that shell first.
 
 Programs run on the `fwd` core unless you choose another profile: `make test-isa CFG=simple` (or `stall`). Each profile has its own simulator build, so switching does not rebuild.
 
