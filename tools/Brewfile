@@ -1,10 +1,12 @@
 # Build prerequisites and runtimes only. Pinned tools (Verilator, verible,
-# RISC-V GCC) are installed by tools/install-pinned.sh, not here.
+# RISC-V GCC, Spike) are installed by tools/install-pinned.sh, not here.
+# dtc (device-tree compiler): Spike's configure needs it, and Spike runs it.
 brew "autoconf"
 brew "automake"
 brew "bison"
 brew "flex"
 brew "ccache"
+brew "dtc"
 brew "help2man"
 brew "perl"
 brew "python@3.13"

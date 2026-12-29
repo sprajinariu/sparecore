@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup doctor docs docs-check lint test-ip test-py sw sim-build run pipeview test-smoke test-hazard test-isa test-trace-eq test-pipe-numbering ci ci-profile
+.PHONY: help setup doctor docs docs-check lint test-ip test-py sw sim-build run pipeview test-smoke test-hazard test-isa test-trace-eq test-pipe-numbering diff test-diff ci ci-profile
 
 help:
 	@echo "Targets: setup (install pinned tools), doctor (check tool versions), docs (render doc figures), docs-check (check links between docs), lint (Verilator + verible), test-ip (per-block unit testbenches)"
@@ -7,9 +7,10 @@ help:
 	@echo "         test-isa (riscv-tests rv32ui), test-trace-eq (retire traces of CFG equal those of the simple core; CFG=stall or fwd)"
 	@echo "         test-pipe-numbering (the pipe log of the hazard programs agrees with their retire traces; CFG=stall or fwd)"
 	@echo "         pipeview TEST=<name> [CYCLES=<from>:<to>] (one program as a pipeline table, instruction by cycle; CFG=stall or fwd)"
+	@echo "         diff TEST=<name> (one program, its retire trace compared with Spike), test-diff (rv32ui and the hazard programs that do not halt, compared with Spike)"
 	@echo "         test-py (unit tests of the Python tools in py/tests)"
 	@echo "         ci (what CI runs after lint and test-ip: docs-check, test-py and ci-profile for every profile), ci-profile CFG=<p> (the test runs of one profile)"
-	@echo "         MEM_LAT=fixed|random, SEEDS=<n> apply to run, pipeview, test-smoke, test-hazard, test-isa and test-trace-eq"
+	@echo "         MEM_LAT=fixed|random, SEEDS=<n> apply to run, pipeview, diff, test-smoke, test-hazard, test-isa, test-trace-eq and test-diff"
 	@echo "         CFG=simple|stall|fwd selects the build profile of the same targets and of sim-build (default fwd)"
 	@echo "         The profiles share build/sw/ (programs, logs): never run two make commands of different profiles at the same time"
 	@echo "         SEED=<n> is the memory-model seed of the unit testbenches (test-ip); SEEDS=<n> runs each program with seeds 1..n"
@@ -134,9 +135,9 @@ sim-build:
 # One program, by name (e.g. TEST=fail) or by suite and name when the name is
 # in several suites (e.g. TEST=rv32ui/add), with the retire trace in
 # build/trace/<profile>/<suite>/<name>.trace.
-ifneq ($(filter run pipeview,$(MAKECMDGOALS)),)
+ifneq ($(filter run pipeview diff,$(MAKECMDGOALS)),)
 ifeq ($(TEST),)
-$(error usage: make $(filter run pipeview,$(MAKECMDGOALS)) TEST=<name> or TEST=<suite>/<name>)
+$(error usage: make $(filter run pipeview diff,$(MAKECMDGOALS)) TEST=<name> or TEST=<suite>/<name>)
 endif
 endif
 # Targets that need a pipeline core refuse CFG=simple before anything is built.
@@ -229,6 +230,81 @@ trace-eq-compare:
 	fi; \
 	echo "trace-eq: $$want traces of $(CFG_CHECKED) equal those of simple, in $(TRACE_EQ_DIR)"
 
+# Spike comparison (docs/arch/background/spike-diff.md): the retire trace of a
+# run compared line by line with Spike's commit log of the same ELF
+# (py/spike_diff.py). DIFF_ELF lists the programs test-diff compares: rv32ui and
+# the hazard programs that do not halt, where Spike would take a trap instead
+# of halting; plan 1c adds its kernels.
+DIFF_ELF := $(TRACE_EQ_ELF)
+
+# The comparison needs the pinned Spike: the one in tools/install/bin, built from
+# SPIKE_COMMIT (tools/versions.env, or VERSIONS_FILE as for doctor.sh).
+.PHONY: spike-present
+spike-present:
+	@. "$${VERSIONS_FILE:-tools/versions.env}"; \
+	if [ "$$(command -v spike)" != "$(CURDIR)/tools/install/bin/spike" ]; then \
+	  echo "spike not found in tools/install/bin first on PATH: run make setup, then source tools/env.sh"; exit 1; \
+	fi; \
+	if [ "$$(cat tools/install/share/spike.commit 2>/dev/null)" != "$$SPIKE_COMMIT" ]; then \
+	  echo "spike is not built from SPIKE_COMMIT $$SPIKE_COMMIT: run make setup"; exit 1; \
+	fi
+
+# DIFF_RUNS(elfs,dir,full): compare each ELF's traces under dir, for seeds
+# 1..SEEDS (named as py/run_tests.py names them), with Spike. full=1 prints
+# every report whole, under a line '== <suite>/<run>'; otherwise one line per run, and the report of a run that
+# does not compare clean goes to <trace>.diff. Fails if any run is not clean.
+define DIFF_RUNS
+n=0; bad=0; \
+for elf in $(1); do \
+  suite=$$(basename $$(dirname $$elf)); name=$$(basename $$elf .elf); \
+  for s in $$(seq 1 $(SEEDS)); do \
+    tag=$$name; if [ $(SEEDS) -gt 1 ]; then tag=$$name.s$$s; fi; \
+    trace=$(2)/$$suite/$$tag.trace; n=$$((n+1)); \
+    out=$$(python3 py/spike_diff.py --elf $$elf --trace $$trace 2>&1); rc=$$?; \
+    if [ $$rc -ne 0 ]; then bad=$$((bad+1)); fi; \
+    if [ "$(3)" = 1 ]; then printf '== %s\n%s\n' "$$suite/$$tag" "$$out"; \
+    else \
+      printf '%-36s %s\n' "$$suite/$$tag" "$$(printf '%s\n' "$$out" | head -1)"; \
+      if [ $$rc -ne 0 ]; then printf '%s\n' "$$out" > $$trace.diff; fi; \
+    fi; \
+  done; \
+done; \
+echo "$$((n - bad))/$$n runs clean against Spike"; \
+[ $$bad -eq 0 ]
+endef
+
+# One program, as make run runs it, then compared with Spike. A run whose result
+# line is not the expected one is still compared, and the target then fails.
+# A program that is expected to end otherwise than with TEST PASS (the smoke and
+# hazard expectation files) is refused before anything is built: Spike takes a
+# trap or never ends there.
+ifneq ($(filter diff,$(MAKECMDGOALS)),)
+DIFF_NOT_PASS := $(shell sed 's/\#.*//' sw/smoke/expected.txt sw/hazard/expected.txt | \
+  awk '$$1 == "$(notdir $(TEST))" && $$0 !~ /TEST PASS *$$/ { $$1 = ""; print }')
+ifneq ($(strip $(DIFF_NOT_PASS)),)
+$(error make diff: $(TEST) is expected to end with '$(strip $(DIFF_NOT_PASS))', not TEST PASS, so it is not compared with Spike (docs/arch/background/spike-diff.md section 7))
+endif
+endif
+
+diff: spike-present sim-build sw
+	@rc=0; \
+	$(RUNNER) $(EXPECT) --single --elf '$(RUN_ELF)' --trace-dir build/trace/$(CFG_CHECKED) || rc=$$?; \
+	if [ $$rc -gt 1 ]; then exit $$rc; fi; \
+	$(call DIFF_RUNS,$(RUN_ELF),build/trace/$(CFG_CHECKED),1) && exit $$rc
+
+# Every program of DIFF_ELF; each must print TEST PASS. Every call writes into a directory of its own,
+# build/diff/<profile>-<mem_lat>-<date>-<time>/, so that no trace of an earlier
+# run can take part; mkdir fails if it exists. A run without a trace fails.
+test-diff: spike-present riscv-tests-present sim-build sw-isa sw-hazard
+	@mkdir -p build/diff
+	@dir=build/diff/$(CFG_CHECKED)-$(MEM_LAT)-$$(date +%Y%m%d-%H%M%S); mkdir $$dir || exit 1; rc=0; \
+	$(RUNNER) $(addprefix --elf ,$(DIFF_ELF)) --trace-dir $$dir \
+	  > $$dir/run.log 2>&1 || rc=$$?; \
+	if [ $$rc -gt 1 ]; then cat $$dir/run.log; exit $$rc; fi; \
+	if [ $$rc -ne 0 ]; then cat $$dir/run.log; else grep 'runs as expected' $$dir/run.log; fi; \
+	echo "== Spike comparison, CFG=$(CFG_CHECKED), MEM_LAT=$(MEM_LAT), SEEDS=$(SEEDS), traces in $$dir"; \
+	$(call DIFF_RUNS,$(DIFF_ELF),$$dir,0) && exit $$rc
+
 # The pipe log (+PIPE) numbers the instructions in IF in the testbench. Runs
 # every hazard program at fixed latency and with 3 random seeds, then compares
 # each pipe log with the retire trace of its run (py/check_pipe.py). Every call
@@ -252,9 +328,9 @@ test-pipe-numbering: sim-build sw-hazard
 # CI: the commands of .github/workflows/ci.yml after doctor, lint and test-ip,
 # and the same that a full local run uses. A profile is tested with the program
 # testbench of its own build; the profiles run one after the other because they
-# share build/sw/. Seeds: 3 for smoke, rv32ui and trace equality, 10 for the
-# hazard programs (fwd_held needs them to reach all its cases, see the header of
-# sw/hazard/fwd_held.S).
+# share build/sw/. Seeds: 3 for smoke, rv32ui, trace equality and the Spike
+# comparison, 10 for the hazard programs (fwd_held needs them to reach all its
+# cases, see the header of sw/hazard/fwd_held.S).
 CI_CFGS := simple stall fwd
 
 ci-profile:
@@ -268,10 +344,13 @@ ci-profile:
 	$(if $(filter simple,$(CFG_CHECKED)),,$(MAKE) --no-print-directory test-trace-eq MEM_LAT=fixed SEEDS=1)
 	$(if $(filter simple,$(CFG_CHECKED)),,$(MAKE) --no-print-directory test-trace-eq MEM_LAT=random SEEDS=3)
 	$(if $(filter simple,$(CFG_CHECKED)),,$(MAKE) --no-print-directory test-pipe-numbering)
+	$(if $(filter simple,$(CFG_CHECKED)),,$(MAKE) --no-print-directory test-diff MEM_LAT=fixed SEEDS=1)
+	$(if $(filter simple,$(CFG_CHECKED)),,$(MAKE) --no-print-directory test-diff MEM_LAT=random SEEDS=3)
 
 ci:
 	$(MAKE) --no-print-directory docs-check
 	$(MAKE) --no-print-directory test-py
+	tools/tests/spike_diff_negative.sh
 	@set -e; for cfg in $(CI_CFGS); do \
 	  $(MAKE) --no-print-directory ci-profile CFG=$$cfg; \
 	done
