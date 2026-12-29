@@ -40,20 +40,20 @@ fi
 if ! printf '%s\n' "$out" | grep -qx '  > 125 800001f4 00120213 x4=00000002'; then
     printf '%s\n' "$out"; echo "FAIL: the report does not show the changed line with its PC"; exit 1
 fi
-# The make targets use only the pinned Spike: one of another commit, or another
-# copy earlier on PATH, stops them with a message that names make setup.
+
+# The make targets use only the pinned Spike: one of another commit stops them
+# with a message that names make setup. They find it without tools/env.sh, from
+# a shell whose PATH has none of the tools.
 sed 's/^SPIKE_COMMIT=.*/SPIKE_COMMIT=0000000000000000000000000000000000000000/' tools/versions.env > "$tmp/versions.env"
 out="$(VERSIONS_FILE="$tmp/versions.env" make --no-print-directory spike-present 2>&1)"
 rc=$?
 if [ "$rc" -eq 0 ] || ! printf '%s\n' "$out" | grep -q 'make setup'; then
     printf '%s\n' "$out"; echo "FAIL: a Spike of another commit does not stop the targets"; exit 1
 fi
-mkdir "$tmp/shadow"
-ln -s "$ROOT/tools/install/bin/spike" "$tmp/shadow/spike"
-out="$(PATH="$tmp/shadow:$PATH" make --no-print-directory spike-present 2>&1)"
+out="$(env -i HOME="$HOME" PATH=/usr/bin:/bin make --no-print-directory spike-present 2>&1)"
 rc=$?
-if [ "$rc" -eq 0 ] || ! printf '%s\n' "$out" | grep -q 'make setup'; then
-    printf '%s\n' "$out"; echo "FAIL: a Spike outside tools/install/bin does not stop the targets"; exit 1
+if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$out"; echo "FAIL: make does not find the pinned Spike from a shell without tools/env.sh"; exit 1
 fi
 
 # A program that is not expected to pass is refused before anything runs.

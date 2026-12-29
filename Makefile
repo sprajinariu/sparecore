@@ -1,9 +1,21 @@
+# The pinned tools (tools/install/bin, .venv/bin, node_modules/.bin) are put on
+# PATH for every recipe and $(shell) call, as tools/env.sh does for a shell, so
+# that make works in a shell that has not sourced it. Exporting PATH is not
+# enough: GNU make 3.81 (macOS) looks up the command of a simple recipe line on
+# its own PATH and does not pass exported variables to $(shell). So every
+# command runs through env, which sets PATH, and /bin/sh. SHELL_PATH keeps the
+# PATH of the calling shell, for the note of make doctor.
+SHELL_PATH  := $(PATH)
+export PATH := $(CURDIR)/tools/install/bin:$(CURDIR)/.venv/bin:$(CURDIR)/node_modules/.bin:$(PATH)
+SHELL       := /usr/bin/env PATH=$(PATH) /bin/sh
+
 .DEFAULT_GOAL := help
 .PHONY: help setup doctor docs docs-check lint test-ip test-py sw sim-build run pipeview test-smoke test-hazard test-isa test-trace-eq test-pipe-numbering diff test-diff ci ci-profile
 
 help:
 	@printf '%s\n' \
-	  'sparecore make targets. Run '\''source tools/env.sh'\'' first.' \
+	  'sparecore make targets. They put the pinned tools on PATH themselves; to run a tool by hand,' \
+	  'run '\''source tools/env.sh'\'' first.' \
 	  '' \
 	  'Setup' \
 	  '  setup                    install the pinned tools (tools/versions.env)' \
@@ -57,7 +69,7 @@ setup:
 	esac
 
 doctor:
-	@tools/doctor.sh
+	@CALLER_PATH='$(SHELL_PATH)' tools/doctor.sh
 
 # Render every WaveDrom source in docs/arch/figures/ to an SVG next to it.
 FIGURES_JSON := $(wildcard docs/arch/figures/*.json)
@@ -271,13 +283,14 @@ trace-eq-compare:
 # of halting; plan 1c adds its kernels.
 DIFF_ELF := $(TRACE_EQ_ELF)
 
-# The comparison needs the pinned Spike: the one in tools/install/bin, built from
-# SPIKE_COMMIT (tools/versions.env, or VERSIONS_FILE as for doctor.sh).
+# The comparison needs the pinned Spike: the one in tools/install/bin (first on
+# the PATH of every recipe), built from SPIKE_COMMIT (tools/versions.env, or
+# VERSIONS_FILE as for doctor.sh).
 .PHONY: spike-present
 spike-present:
 	@. "$${VERSIONS_FILE:-tools/versions.env}"; \
 	if [ "$$(command -v spike)" != "$(CURDIR)/tools/install/bin/spike" ]; then \
-	  echo "spike not found in tools/install/bin first on PATH: run make setup, then source tools/env.sh"; exit 1; \
+	  echo "spike is not installed in tools/install/bin: run make setup"; exit 1; \
 	fi; \
 	if [ "$$(cat tools/install/share/spike.commit 2>/dev/null)" != "$$SPIKE_COMMIT" ]; then \
 	  echo "spike is not built from SPIKE_COMMIT $$SPIKE_COMMIT: run make setup"; exit 1; \
