@@ -1,6 +1,6 @@
 # Demo — Doom on sparecore Implementation Plan (basic)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Execute with the plan-workflow skill (`.claude/skills/plan-workflow/SKILL.md`). Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** basic plan. The tasks and decisions are fixed; the numbers marked *estimate* are measured in Task 4 and written back here before Tasks 5 and 6 start.
 
@@ -122,3 +122,17 @@
 - **Where the GIF lives.** A 10-second 320×200 GIF is several MB. Options: commit a shorter or every-second-frame GIF, or attach it to a GitHub release and link it from the README.
 - **CI.** `make demo-check` needs the game data and about a minute of startup per run. Options: not in CI; or a weekly workflow that runs `demo-setup` and `demo-check`.
 - **Showing the game's art in the README.** The frames are id Software's shareware art; decide whether the README shows them.
+
+## Execution notes
+
+### Decisions
+
+None yet.
+
+### Deviations from the plan
+
+None yet.
+
+### Deferred review findings
+
+None yet.

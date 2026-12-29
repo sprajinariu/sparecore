@@ -18,10 +18,11 @@ Design and plans live in `docs/plans/`; the reading path for the architecture do
 ## Git rules
 
 - Do not include `Co-Authored-By` trailers in commit messages.
-- **One branch per plan.** Every plan in `docs/plans/` gets its own fresh branch, created from up-to-date `main`. Do not reuse the branch of a previous plan. Naming: `feat/<topic>`, `refactor/<topic>`, `fix/<topic>`. Do not commit plan work directly to `main`. If a plan depends on an unmerged predecessor, branch from the predecessor and note the dependency in the PR description.
-- **Auto-merge.** `main` requires the CI check `test`; only squash merges are allowed. Open every PR against `main` with auto-merge on (`gh pr merge <n> --auto --squash` right after `gh pr create`): it merges as soon as CI passes, and GitHub deletes the branch. So open a PR only when its work is finished and reviewed. A branch that depends on an unmerged predecessor gets its PR only after the predecessor has merged; rebase it onto `main` first.
+- **One branch per plan.** Every plan in `docs/plans/` gets its own fresh branch, created from up-to-date `main`. Do not reuse the branch of a previous plan. Naming: `feat/<topic>`, `refactor/<topic>`, `fix/<topic>` for plan work; `docs/<topic>` for a design and its plans, and for doc or convention changes outside a plan; `chore/<topic>` for tooling and repo housekeeping outside a plan. Do not commit plan work directly to `main`. If a plan depends on an unmerged predecessor, branch from the predecessor and note the dependency in the PR description.
+- **Auto-merge.** `main` requires the CI check `test`; only squash merges are allowed. Open every PR against `main` with auto-merge on (`gh pr merge <n> --auto --squash` right after `gh pr create`): it merges as soon as CI passes, and GitHub deletes the branch. So opening a PR is merging it: open one only when its work is finished and reviewed, and the author has said to open it. A branch that depends on an unmerged predecessor gets its PR only after the predecessor has merged; rebase it onto `main` first.
 - **Squash at plan completion.** When a plan is implemented and its tests pass, squash its commits into one before the PR. Verify every commit on the branch belongs to the plan; move unrelated commits to their own branch first. The squashed message describes the outcome of the plan and names the concept introduced, not only the code changed.
-- A PR description names the concept the plan introduced.
+- A PR description names the concept the plan introduced and copies the plan's execution notes (decisions, deviations, deferred review findings).
+- A design and its plans merge in a PR of their own, before any of their implementation starts.
 - **Allowed on any branch** without splitting out: doc updates for the plan's own changes, small general fixes (typos, formatting, one-line bug fixes, adjacent `.gitignore` tweaks).
 - Do not commit large or generated files (waveforms, simulation outputs, binaries, `build/`, `tools/install/`).
 - The initial bootstrap commit (conventions and docs only) was made on `main` as a one-time exception.
@@ -73,6 +74,25 @@ Full rules, templates and review step: `.claude/skills/doc-writing/SKILL.md`. Su
 - Do not pass tests by bending the test environment to hide core bugs; a custom test env may only omit features the core legitimately lacks, each exclusion documented with its reason.
 - Performance claims need a repeatable method: fixed workload, fixed memory-latency model, counters read from the core.
 - Performance features are switchable through a `CFG` profile; every CPI or performance result is reported with its cost column and the memory-latency model used.
+
+## Plan workflow
+
+Full rules, the design and plan templates and the reviews: `.claude/skills/plan-workflow/SKILL.md`. Summary:
+
+- A phase design fixes the decisions and the contracts between its plans; each plan follows the template of the skill: header, New concepts, Global Constraints, Review Focus (each failure mode with the test that pins it), tasks with Files, Interfaces and test-first steps whose commands each have an expected result, and an Execution notes section at the end.
+- Before Task 1, a pre-flight scan checks that every task gets what it consumes from earlier tasks; defects are fixed in the plan first.
+- Execution: task by task, test first and watched failing, every output compared with the plan's expected result. Where the plan is wrong or silent, decide by its spec and record the decision in the plan's execution notes, in the same commit. Tick each step's checkbox in the commit that finishes it.
+- Five reviews: R1 doc readability by a fresh subagent; R2 the author's reading checkpoint; R3 the author's style sample, after the first RTL module and the first testbench of a new kind in a plan, before the rest is written; R4 the whole branch by a fresh subagent on the most capable model, before the squash; R5 the author says to open the PR.
+- The superpowers plugin implements the same steps and may be used; its ledger in `.superpowers/` is local and git-ignored and never replaces the checkbox ticks or the execution notes.
+
+## Working with the author
+
+- **A question gets an answer, not an edit.** Change files only when asked to. If the answer shows that a doc is missing something, name the doc and offer the change.
+- **Concept answers belong in the docs.** After answering a question about a concept, say whether the matching doc should cover it, and where.
+- **Change only what was asked.** Before reporting, check `git diff --stat`: every changed file belongs to the request. Never revert or overwrite a change the author made; point it out instead.
+- **Done comes with evidence.** Name the command that shows it and its result (a test run, `make docs-check`, `make lint`). For a doc change, name the sections that changed.
+- **Showing an alternative:** when the author wants to see another version ("rewrite it so that ..., I want to see"), commit the current state first, write the alternative as an uncommitted change, verify it (lint, tests), and give the `git diff` and `git checkout -- <files>` commands to compare or drop it. Recommend one, let the author pick; parts of both may stay. Write the outcome into the matching skill, not into code comments.
+- **Author feedback goes into the repo**, into `CLAUDE.md` or the matching skill, not only into a session's memory, so that every session and every machine follows it.
 
 ## Reproducible setup
 
