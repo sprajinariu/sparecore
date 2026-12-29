@@ -16,7 +16,7 @@ apt_get() {
 }
 apt_get update
 apt_get install -y --no-install-recommends \
-    autoconf automake bison ccache curl flex g++ gcc git help2man libfl-dev \
+    autoconf automake bison ccache curl device-tree-compiler flex g++ gcc git help2man libfl-dev \
     libfl2 make nodejs npm perl python3 python3-pip python3-venv zlib1g-dev ca-certificates
 
 "$ROOT/tools/install-pinned.sh"

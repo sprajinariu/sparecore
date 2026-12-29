@@ -1,12 +1,12 @@
 # sparecore
 
-sparecore is a RISC-V (RV32) CPU written in SystemVerilog and verified with the standard RISC-V test suites. It is a learning project: first a simple non-pipelined core, then a 5-stage in-order pipeline, then caches on an AXI4 memory side.
+sparecore is a RISC-V (RV32) CPU written in SystemVerilog and verified with the standard RISC-V test suites and against Spike, the RISC-V reference simulator. It is a learning project: first a simple non-pipelined core, then a 5-stage in-order pipeline, then caches on an AXI4 memory side.
 
 ## Status
 
 Phase 0 is complete: reproducible tool setup, a simple multi-cycle RV32I core, a program testbench with a configurable-latency memory model, and riscv-tests `rv32ui` passing on the core with fixed and random memory latency.
 
-Phase 1 is under way. Its first part, the pipeline, is done. There are three *build profiles*, chosen with `CFG=<profile>`:
+Phase 1 is under way. Its first two parts, the pipeline and the comparison with Spike, are done. There are three *build profiles*, chosen with `CFG=<profile>`:
 
 | Profile | Core |
 |---|---|
@@ -14,9 +14,9 @@ Phase 1 is under way. Its first part, the pipeline, is done. There are three *bu
 | `stall` | A 5-stage in-order pipeline that resolves data hazards by stalling |
 | `fwd` | The same pipeline with forwarding (the default) |
 
-On every profile the smoke programs, the hazard programs (small programs with known cycle counts) and `rv32ui` pass, at fixed and at random memory latency. The two pipeline profiles also give the same retire traces as the simple core. CI runs all of this.
+On every profile the smoke programs, the hazard programs (small programs with known cycle counts) and `rv32ui` pass, at fixed and at random memory latency. The two pipeline profiles also give the same retire traces as the simple core, and those traces agree instruction by instruction with the commit log of Spike, the RISC-V reference simulator, running the same programs. CI runs all of this.
 
-Still to come in Phase 1: comparison of the retire trace with Spike, a Yosys synthesis check, and a C runtime with performance counters and a CPI table. Later phases add the privileged ISA, branch prediction and caches.
+Still to come in Phase 1: a Yosys synthesis check, and a C runtime with performance counters and a CPI table. Later phases add the privileged ISA, branch prediction and caches.
 
 ## Quick start
 
@@ -25,7 +25,7 @@ On macOS with Homebrew, or on Ubuntu 24.04:
 ```sh
 git clone <repository URL> sparecore
 cd sparecore
-make setup              # install the pinned tools, check out riscv-tests (builds Verilator: several minutes)
+make setup              # install the pinned tools, check out riscv-tests (builds Verilator and Spike: several minutes)
 source tools/env.sh     # put the tools on PATH, in every new shell
 make doctor             # check every tool against tools/versions.env
 make test-isa           # run riscv-tests rv32ui on the core
@@ -55,9 +55,11 @@ All profiles use the same compiled programs in `build/sw/`. Never run make comma
 | `make docs-check` | Check the links and heading anchors in the docs |
 | `make ci` | Run what CI runs after `doctor`, `lint` and `test-ip`: `docs-check`, `test-py`, and the program tests of every profile, one after the other (about a minute with warm builds) |
 | `make test-trace-eq CFG=<stall\|fwd>` | Check that the pipeline core gives the same retire traces as the simple core |
+| `make diff TEST=<name>` | Run one program and compare its retire trace with Spike's commit log |
+| `make test-diff` | Compare the retire traces of rv32ui and the hazard programs that do not halt with Spike |
 | `make pipeview TEST=<name> CFG=<stall\|fwd>` | Show a run of the pipeline core as a table of instructions by cycles, for example `TEST=load_use` (`CYCLES=<from>:<to>` selects cycles) |
 
-`run`, `pipeview`, `test-smoke`, `test-hazard`, `test-isa` and `test-trace-eq` take `CFG=simple|stall|fwd` (build profile; `pipeview` and `test-trace-eq` need a pipeline profile), `MEM_LAT=fixed|random` (memory-latency model) and `SEEDS=<n>` (run each program with seeds 1 to n), for example `make test-isa MEM_LAT=random SEEDS=3`.
+`run`, `pipeview`, `diff`, `test-smoke`, `test-hazard`, `test-isa`, `test-trace-eq` and `test-diff` take `CFG=simple|stall|fwd` (build profile; `pipeview` and `test-trace-eq` need a pipeline profile), `MEM_LAT=fixed|random` (memory-latency model) and `SEEDS=<n>` (run each program with seeds 1 to n), for example `make test-isa MEM_LAT=random SEEDS=3`.
 
 ## Documentation
 

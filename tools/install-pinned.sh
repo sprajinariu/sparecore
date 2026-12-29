@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs Verilator (source build), verible and xPack RISC-V GCC at the
-# versions in tools/versions.env into tools/install/. Idempotent: a tool whose
+# Installs Verilator and Spike (source builds), verible and xPack RISC-V GCC at
+# the versions in tools/versions.env into tools/install/. Idempotent: a tool whose
 # installed version already matches is skipped. Used by macOS and Ubuntu setup.
 set -euo pipefail
 
@@ -114,7 +114,39 @@ install_xpack_gcc() {
     echo "$XPACK_GCC_VERSION" > "$XPACK_STAMP"
 }
 
+# Spike prints no version that names its commit, so the commit it was built
+# from is recorded in a stamp file after the install, and compared.
+SPIKE_STAMP="$PREFIX/share/spike.commit"
+
+install_spike() {
+    if [ -x "$BIN/spike" ] && [ -f "$SPIKE_STAMP" ] && [ "$(cat "$SPIKE_STAMP")" = "$SPIKE_COMMIT" ]; then
+        echo "spike $SPIKE_COMMIT: already installed"; return
+    fi
+    echo "building spike $SPIKE_COMMIT from source"
+    local src="$CACHE/spike-src"
+    rm -rf "$src"
+    mkdir -p "$src"
+    (
+        cd "$src"
+        git init --quiet
+        git remote add origin https://github.com/riscv-software-src/riscv-isa-sim.git
+        git fetch --quiet --depth 1 origin "$SPIKE_COMMIT"
+        git checkout --quiet FETCH_HEAD
+        # The softfloat library is a submodule, at the commit Spike records.
+        git submodule update --quiet --init --depth 1
+        mkdir build
+        cd build
+        ../configure --prefix="$PREFIX"
+        make -j"$JOBS"
+        make install
+    )
+    rm -rf "$src"
+    mkdir -p "$(dirname "$SPIKE_STAMP")"
+    echo "$SPIKE_COMMIT" > "$SPIKE_STAMP"
+}
+
 install_verible
 install_xpack_gcc
 install_verilator
+install_spike
 echo "install-pinned: done"

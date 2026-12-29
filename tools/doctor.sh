@@ -59,6 +59,16 @@ fi
 check riscv-none-elf-gcc "$XPACK_GCC_VERSION" "$got"
 check_path riscv-none-elf-gcc riscv-none-elf-gcc "$ROOT/tools/install/bin"
 
+# Spike has no version string that names its commit; install-pinned.sh records
+# the commit it built in a stamp file, which is compared here.
+got=""
+if have spike; then
+    stamp="$ROOT/tools/install/share/spike.commit"
+    if [ -f "$stamp" ]; then got="$(cat "$stamp")"; else got="unknown (no stamp file $stamp)"; fi
+fi
+check spike "$SPIKE_COMMIT" "$got"
+check_path spike spike "$ROOT/tools/install/bin"
+
 # Python: floor check using the venv interpreter.
 if [ -x "$ROOT/.venv/bin/python" ]; then
     got="$("$ROOT/.venv/bin/python" -c 'import sys;print("%d.%d"%sys.version_info[:2])')"
@@ -110,6 +120,36 @@ if have riscv-none-elf-gcc; then
     rm -rf "$tmp"
 else
     printf '%-22s MISSING (no compiler)\n' "rv32i-compile"; FAIL=1
+fi
+
+# Functional check: Spike must run a program to its tohost store and exit 0.
+# This also needs dtc, which Spike runs at start-up.
+if have spike && have riscv-none-elf-gcc; then
+    tmp="$(mktemp -d)"
+    cat > "$tmp/t.S" <<'ASM'
+.section .text.init, "ax"
+.globl _start
+_start:
+    li   x1, 1
+    la   x2, tohost
+    sw   x1, 0(x2)
+1:  j    1b
+.section .tohost, "aw"
+.align 6
+.globl tohost
+tohost: .dword 0
+.globl fromhost
+fromhost: .dword 0
+ASM
+    if riscv-none-elf-gcc -march=rv32i -mabi=ilp32 -nostdlib -T "$ROOT/sw/env/link.ld" -o "$tmp/t.elf" "$tmp/t.S" >/dev/null 2>&1 \
+        && spike --isa=rv32i -m0x80000000:0x100000 "$tmp/t.elf" >/dev/null 2>&1; then
+        printf '%-22s ok\n' "spike-run"
+    else
+        printf '%-22s FAILED (spike on a minimal rv32i program; is dtc installed?)\n' "spike-run"; FAIL=1
+    fi
+    rm -rf "$tmp"
+else
+    printf '%-22s MISSING (no spike or no compiler)\n' "spike-run"; FAIL=1
 fi
 
 if [ "$FAIL" -ne 0 ]; then echo "doctor: problems found"; exit 1; fi
