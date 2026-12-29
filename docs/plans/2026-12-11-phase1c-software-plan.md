@@ -1,6 +1,6 @@
 # Phase 1c — C Runtime, Counters and CPI Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Execute with the plan-workflow skill (`.claude/skills/plan-workflow/SKILL.md`). Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** C programs run on every core profile; software reads `mcycle`, `minstret` and four lost-cycle counters with `csrr`; in-repo kernels produce a committed CPI table per profile with its cost column and memory-latency model.
 
@@ -176,3 +176,17 @@ void perf_report(const char *name, const perf_t *begin, const perf_t *end);
 - [ ] **Step 2: Docs**: `CLAUDE.md` make-target table (`test-c`, `test-kernels`, `cpi`), `make help`, `docs/arch/core-pipeline.md` §7 and §8 (counters exist now; reads only), `docs/arch/core-simple.md` §7 and §8 (the paragraph on missing counters in §7, "No performance counters" in §8), `docs/arch/background/test-flow.md` (`COUNTERS` line, console), roadmap Phase 1 row complete.
 - [ ] **Step 3: Full local run** of the CI command list → all pass.
 - [ ] **Step 4: Squash** (message names the concepts: C runtime, memory-mapped console, read-only counter CSRs, CPI stack, measurement method; outcome: the table's headline numbers), push and open the PR after the author agrees.
+
+## Execution notes
+
+### Decisions
+
+None yet.
+
+### Deviations from the plan
+
+None yet.
+
+### Deferred review findings
+
+None yet.

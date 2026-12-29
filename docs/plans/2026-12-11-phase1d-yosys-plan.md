@@ -1,6 +1,6 @@
 # Phase 1d — Yosys Synthesis Check Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Execute with the plan-workflow skill (`.claude/skills/plan-workflow/SKILL.md`). Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Every core profile is synthesized with Yosys to generic gates in CI; the check fails on synthesis errors, latches, combinational loops and driver problems, and reports a cell count, a per-submodule breakdown and a logic depth that plan 1c uses as the cost column.
 
@@ -84,3 +84,17 @@
 - [ ] **Step 2: Docs**: `CLAUDE.md` make-target table, `make help`, roadmap row (1d done), `docs/arch/core-pipeline.md` §7 gets the measured cell counts and depths of `stall` vs `fwd` with the command that produced them.
 - [ ] **Step 3: Full local run**: `make doctor lint synth CFG=all` → all pass.
 - [ ] **Step 4: Squash** (message names the concept: synthesis as a cost indicator and synthesizability check), push and open the PR after the author agrees.
+
+## Execution notes
+
+### Decisions
+
+None yet.
+
+### Deviations from the plan
+
+None yet.
+
+### Deferred review findings
+
+None yet.

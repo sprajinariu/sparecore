@@ -43,8 +43,8 @@ None.
 ## 5. Keeping this file current
 
 - **A plan starts:** set its state to "in progress" with the branch name.
-- **During a plan:** tick the plan's checkboxes (`- [x]`) in the commit that finishes the step, so the plan file on the branch shows where work stopped. The subagent workflow's ledger in `.superpowers/` is local and not committed; it does not replace the ticks.
-- **Work stops part-way:** write the last finished step and what comes next in §2.
-- **A plan's PR is opened:** with auto-merge on, as `CLAUDE.md` (Git rules) says; it merges when CI passes.
+- **During a plan:** tick the plan's checkboxes (`- [x]`) in the commit that finishes the step, so the plan file on the branch shows where work stopped, and record every decision and deviation in the plan's Execution notes in the same commit (`.claude/skills/plan-workflow/SKILL.md` §6). The superpowers ledger in `.superpowers/` is local and not committed; it replaces neither.
+- **Work stops part-way:** write the last finished step, what comes next, and any uncommitted work (which files, and why they are not committed) in §2.
+- **A plan's PR is opened:** only when the author says so (review R5), with auto-merge on, as `CLAUDE.md` (Git rules) says; it merges when CI passes.
 - **A plan's PR is merged:** state "done", PR number, merge commit; update the roadmap row and the README Status section in the same change.
 - **A decision is needed from the author:** add it to §3; remove it once made.
