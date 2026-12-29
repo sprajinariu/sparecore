@@ -2,18 +2,52 @@
 .PHONY: help setup doctor docs docs-check lint test-ip test-py sw sim-build run pipeview test-smoke test-hazard test-isa test-trace-eq test-pipe-numbering diff test-diff ci ci-profile
 
 help:
-	@echo "Targets: setup (install pinned tools), doctor (check tool versions), docs (render doc figures), docs-check (check links between docs), lint (Verilator + verible), test-ip (per-block unit testbenches)"
-	@echo "         sw (build all test programs), sim-build (program testbench), run TEST=<name> (one program, trace on), test-smoke (smoke programs), test-hazard (hazard programs, with cycle counts)"
-	@echo "         test-isa (riscv-tests rv32ui), test-trace-eq (retire traces of CFG equal those of the simple core; CFG=stall or fwd)"
-	@echo "         test-pipe-numbering (the pipe log of the hazard programs agrees with their retire traces; CFG=stall or fwd)"
-	@echo "         pipeview TEST=<name> [CYCLES=<from>:<to>] (one program as a pipeline table, instruction by cycle; CFG=stall or fwd)"
-	@echo "         diff TEST=<name> (one program, its retire trace compared with Spike), test-diff (rv32ui and the hazard programs that do not halt, compared with Spike)"
-	@echo "         test-py (unit tests of the Python tools in py/tests)"
-	@echo "         ci (what CI runs after lint and test-ip: docs-check, test-py and ci-profile for every profile), ci-profile CFG=<p> (the test runs of one profile)"
-	@echo "         MEM_LAT=fixed|random, SEEDS=<n> apply to run, pipeview, diff, test-smoke, test-hazard, test-isa, test-trace-eq and test-diff"
-	@echo "         CFG=simple|stall|fwd selects the build profile of the same targets and of sim-build (default fwd)"
-	@echo "         The profiles share build/sw/ (programs, logs): never run two make commands of different profiles at the same time"
-	@echo "         SEED=<n> is the memory-model seed of the unit testbenches (test-ip); SEEDS=<n> runs each program with seeds 1..n"
+	@printf '%s\n' \
+	  'sparecore make targets. Run '\''source tools/env.sh'\'' first.' \
+	  '' \
+	  'Setup' \
+	  '  setup                    install the pinned tools (tools/versions.env)' \
+	  '  doctor                   check the installed tools against tools/versions.env' \
+	  '' \
+	  'Docs' \
+	  '  docs                     render the WaveDrom figures to SVG' \
+	  '  docs-check               check links and heading anchors in docs/ and README.md' \
+	  '' \
+	  'Lint and unit tests' \
+	  '  lint                     Verilator -Wall and verible over hw/' \
+	  '  test-ip                  every block'\''s unit testbench (SEED=<n>)' \
+	  '  test-py                  unit tests of the Python tools in py/tests' \
+	  '' \
+	  'Programs' \
+	  '  sw                       build every test program into build/sw/' \
+	  '  sim-build                build the program testbench into build/sim/<profile>/' \
+	  '  run TEST=<name>          one program, retire trace on' \
+	  '  test-smoke               the smoke programs' \
+	  '  test-hazard              the hazard programs, with cycle counts' \
+	  '  test-isa                 riscv-tests rv32ui' \
+	  '' \
+	  'Pipeline checks (CFG=stall or fwd)' \
+	  '  test-trace-eq            retire traces equal to those of the simple core' \
+	  '  test-pipe-numbering      pipe logs of the hazard programs agree with their traces' \
+	  '  pipeview TEST=<name>     one program as an instruction-by-cycle table (CYCLES=<from>:<to>)' \
+	  '' \
+	  'Comparison with Spike' \
+	  '  diff TEST=<name>         one program, its retire trace compared with Spike' \
+	  '  test-diff                rv32ui and the hazard programs that do not halt' \
+	  '' \
+	  'CI' \
+	  '  ci                       what CI runs after doctor, lint and test-ip' \
+	  '  ci-profile CFG=<p>       the program tests CI runs for one profile' \
+	  '' \
+	  'Variables' \
+	  '  CFG=simple|stall|fwd     build profile (default fwd)' \
+	  '  MEM_LAT=fixed|random     memory-latency model (default fixed)' \
+	  '  SEEDS=<n>                run each program with seeds 1 to n (default 1)' \
+	  '  TEST=<name>              a program; <suite>/<name> when the name is in several suites' \
+	  '  SEED=<n>                 memory-model seed of the unit testbenches (default 1)' \
+	  '' \
+	  'CFG, MEM_LAT and SEEDS apply to every target that runs programs. The profiles share' \
+	  'build/sw/: never run make commands of different profiles at the same time.'
 
 setup:
 	@case "$$(uname -s)" in \
